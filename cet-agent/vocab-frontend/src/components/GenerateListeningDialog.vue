@@ -67,7 +67,7 @@ async function onSubmit() {
     <div class="gen-form">
       <div class="gen-row">
         <span class="gen-label">难度</span>
-        <span class="gen-value">{{ levelLabel }} <span class="gen-hint">（顶栏切换）</span></span>
+        <span class="gen-value">{{ levelLabel }}</span>
       </div>
 
       <div class="gen-row">
@@ -153,11 +153,6 @@ async function onSubmit() {
   color: var(--cet-ink);
   font-size: 14px;
   padding-top: 3px;
-}
-.gen-hint {
-  color: var(--cet-muted);
-  font-size: 12px;
-  margin-left: 4px;
 }
 .gen-chips {
   display: flex;

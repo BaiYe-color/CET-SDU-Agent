@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, ValidationInfo, model_validator
+from pydantic import BaseModel, Field, PrivateAttr, ValidationInfo, model_validator
 
 ReadingLevel = Literal["cet4", "cet6"]
 ReadingType = Literal["banked_cloze", "paragraph_matching", "careful_reading"]
@@ -150,6 +150,7 @@ class GeneratedQuestion(BaseModel):
 
 
 class GeneratedReadingExercise(BaseModel):
+    _references: list[dict[str, str]] = PrivateAttr(default_factory=list)
     exercise_type: ReadingType
     title: str = Field(min_length=1, max_length=240)
     passages: list[GeneratedPassage]
@@ -240,4 +241,3 @@ class ReadingSubmission(BaseModel):
     # passage two. Other reading types still submit their complete ten items.
     passage_index: int | None = Field(default=None, ge=1, le=2)
     assistance: Literal["none", "hint", "answer", "unknown"] = "unknown"
-

@@ -40,7 +40,7 @@ function canOpen(path?: string | null) { return path && /^\/(?![\/\\])/.test(pat
       <p v-if="item.reason && item.reason !== item.detail" class="lr-note">{{ item.reason }}</p>
       <div v-if="grouped" class="lr-row lr-note">
         <span>{{ duration(item.duration_ms) }}</span>
-        <RouterLink v-if="canOpen(item.path)" :to="item.path!">打开{{ modules[item.module] || '练习' }} →</RouterLink>
+        <RouterLink v-if="canOpen(item.path)" :to="item.path!">打开{{ modules[item.module] || '练习' }}</RouterLink>
       </div>
     </article>
   </section>

@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.agent.openai_compat import chat_completion_controls
 from backend.agent.text_client import text_client
 from backend.config import settings
+from backend.rag import retrieve
 from backend.db.models import (
     GeneratedListeningPassage,
     ReadingExercise,
@@ -76,6 +77,11 @@ async def _subjective_prompts(level: str) -> dict:
         "about Chinese society, history, technology or culture for translation into English. "
         "No heading, translation, extra instructions or answers."
     )
+    writing = await retrieve(level, "writing")
+    translation = await retrieve(level, "translation")
+    for section, sources in (("writing", writing), ("translation", translation)):
+        if sources.items:
+            prompt += f"\nReference for {section} only." + sources.prompt()
     async with text_client(route, AsyncOpenAI, timeout=90) as client:
         response = await client.chat.completions.create(
             model=route.model,
@@ -90,6 +96,7 @@ async def _subjective_prompts(level: str) -> dict:
             or not 100 <= len(re.findall(r"[一-鿿]", paragraph)) <= 260):
         raise ValueError("作文或翻译题干未通过检查")
     return {
+        "references": writing.evidence() + translation.evidence(),
         "writing": {"prompt": (
             "Directions: For this part, you are allowed 30 minutes to write an essay. "
             f"{task.strip()} You should write at least {minimum} words but no more than {maximum} words."
@@ -163,13 +170,17 @@ async def _exercise_snapshot(
             )
         ).all()
     )
+    content = json.loads(exercise.content_json)
+    content.pop("learning_context", None)
+    references = content.pop("references", [])
     return {
         "id": f"reading-{exercise.id}",
         "source_id": exercise.id,
         "type": exercise.exercise_type,
         "title": exercise.title,
         "instruction": exercise.instruction,
-        "content": json.loads(exercise.content_json),
+        "content": content,
+        "references": references,
         "questions": [
             {
                 "id": f"r-{exercise.id}-{question.q_no}",
@@ -254,6 +265,8 @@ async def _build_reading_paper(
     )
     passage_choices: list[tuple[dict[str, Any], list[dict[str, Any]], int, str]] = []
 
+    careful_references = {}
+
     def add_careful(snapshot):
         passages = snapshot["content"].get("passages") or []
         for passage_index, passage in enumerate(passages, start=1):
@@ -275,6 +288,7 @@ async def _build_reading_paper(
                     for choice in passage_choices
                 ):
                     passage_choices.append((passage, questions, snapshot["source_id"], signature))
+                    careful_references[snapshot["source_id"]] = snapshot.get("references", [])
             if len(passage_choices) >= 2:
                 break
 
@@ -337,6 +351,7 @@ async def _build_reading_paper(
             "title": "Careful Reading",
             "instruction": "Read the two passages and choose the best answer to each question.",
             "content": {"passages": careful_passages},
+            "references": [item for items in careful_references.values() for item in items],
             "questions": careful_questions,
         }
     )
@@ -383,6 +398,7 @@ async def _build_listening_paper(
             {
                 "id": passage.id,
                 "transcript": getattr(passage, "transcript", None),
+                "references": payload.get("references", []),
                 "section": section,
                 "section_label": SECTION_LABELS[section],
                 "index_in_section": section_counts[section],
@@ -414,8 +430,16 @@ async def prepare_exam(exam_id: str, ready_status: str = "ready") -> None:
             reading = await _build_reading_paper(session, exam.level, generated_only=True)
             subjective = await _subjective_prompts(exam.level)
             listening = await _build_listening_paper(session, exam.level)
+            references = {
+                (row["source"], row["excerpt"]): row
+                for part in (subjective, *reading, *listening)
+                for row in part.pop("references", [])
+                if isinstance(row, dict) and isinstance(row.get("source"), str)
+                and isinstance(row.get("excerpt"), str)
+            }
             content = {
                 **subjective,
+                "references": list(references.values()),
                 "listening": {"passages": listening},
                 "reading": {"sections": reading},
             }
@@ -673,4 +697,6 @@ def serialize_exam(exam: TimedExamSession, now: datetime | None = None) -> dict[
         result = json.loads(exam.result_json or "{}")
         result.pop("listening_schedule", None)
         base["result"] = result
+        if base["source"] == "ai" and content.get("references"):
+            base["references"] = content["references"]
     return base

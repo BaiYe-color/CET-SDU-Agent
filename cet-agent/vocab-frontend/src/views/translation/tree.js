@@ -1,3 +1,5 @@
+import { shallowRef, watchEffect } from 'vue'
+import { translationMethod } from './translationMethod'
 import { compact, treeKey, treePrefix } from './treeStore'
 import library from './topics.json'
 import builtins from './corpus.json'
@@ -25,6 +27,15 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
   })
 
   const $ = (id) => root.getElementById(id)
+  const material = shallowRef()
+  const stopMethod = watchEffect(() => {
+    const input = material.value
+    const target = $('translation-method')
+    if (!target || !input) return
+    const note = translationMethod(input)
+    target.hidden = !note
+    target.textContent = note ? note.title + ' · ' + note.text : ''
+  })
   const esc = (v) =>
     String(v ?? '').replace(
       /[&<>"']/g,
@@ -281,7 +292,7 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
           '<p><strong>下次独立练习</strong>　' +
           esc(c.next_step) +
           '</p>'
-        : '<p class="note">点击后将原文、初稿与修改稿提交给主模型。仅作对照，保留首答成绩。</p>' +
+        : '<p class="note">原文、初稿和修改稿将发送至主模型，首答成绩不变。</p>' +
           btn('compare', 'AI 对比两稿', 'primary') +
           '<p role="status" id="compare-status"></p>') +
       '</section>'
@@ -379,7 +390,7 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
     const host = document.createElement('section')
     host.className = 'sky'
     host.setAttribute('aria-label', '三维翻译思维树')
-    host.innerHTML = `<div class="canvas"></div><div class="scale" aria-hidden="true"></div><div class="stars"></div><div class="orbs"></div><div class="pins"></div><div class="sky-caption"></div><div class="guide"><span>拖动旋转 · 滚轮缩放</span><button type="button" class="home" title="恢复初始视角">复位视角</button></div><div class="bubble" role="status" hidden></div>`
+    host.innerHTML = `<div class="canvas"></div><div class="scale" aria-hidden="true"></div><div class="stars"></div><div class="orbs"></div><div class="pins"></div><div class="sky-caption"></div><div class="guide"><span aria-hidden="true"></span><button type="button" class="home" title="恢复初始视角">复位视角</button></div><div class="bubble" role="status" hidden></div>`
     const at = (s) => host.querySelector('.' + s)
     const layer = at('canvas'),
       pins = at('pins'),
@@ -481,7 +492,6 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
       info.push({ index: j, pin: t, level: i, locked, x: 0, y: 0 })
     }
     function flat() {
-      at('guide').firstElementChild.style.visibility = ''
       at('orbs').innerHTML = info
         .map(
           (n, i) =>
@@ -549,7 +559,6 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
       layer.replaceChildren()
       host.classList.remove('live')
       host.classList.add('still')
-      at('guide').firstElementChild.textContent = '点选分支练习'
       flat()
     }
     function init() {
@@ -955,8 +964,6 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
       function placePins() {
         const movingView =
           home.distanceToSquared(camera.position) > 0.014 || controls.target.lengthSq() > 0.014
-        const hint = at('guide').firstElementChild
-        hint.style.visibility = movingView ? 'hidden' : ''
         if (stacked && !movingView) {
           for (const n of info) {
             n.pin.style.visibility = ''
@@ -973,7 +980,6 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
               [width - 62, height - 35, 60, 32],
               [48, 26, 48, 25]
             ]
-        if (!stacked && !movingView) space.push([105, height - 32, 100, 19])
         const priority = (n) => (n.lit ? -2 : n.index < 0 ? -1 : 0)
         if (movingView) dims.sort((a, b) => priority(a[0]) - priority(b[0]))
         for (const [n, half, high] of dims) {
@@ -1282,7 +1288,7 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
     modal(
       grade(filter) + '翻译篇目',
 
-      `<div class="chapter-list">${choices}</div><p class="note">真题套次以原卷标注为准。</p>`
+      `<div class="chapter-list">${choices}</div>`
     )
   }
   function proof() {
@@ -1292,7 +1298,7 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
       `<div class="evidence"><p>翻译部分 · PDF 第 ${doc.page} 页</p>
  <div class="scan"><img src="${import.meta.env.BASE_URL}translation-scans/${doc.id}.png" alt="${esc(source(doc))}的翻译题原卷截图"></div>
  <div class="btns">${btn('zoom', '放大原卷', 'small')}${btn('original', '查看文字版', 'small')}</div>
- <p class="note">${esc(doc.file)}</p><p class="note">题目标题便于选篇。英文译法和表达提示为教学参考，非官方答案。</p></div>`,
+ <p class="note">${esc(doc.file)}</p><p class="note">英文译法和表达提示为教学参考，非官方答案。</p></div>`,
       true
     )
   }
@@ -1323,7 +1329,7 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
       `<form id="create">
  <label for="input">粘贴 2 至 8 句中文，最多 550 字。</label>
  <textarea id="input" required rows="7" maxlength="550" placeholder="用句号、问号或叹号分句">${esc(value)}</textarea>
- <p class="note">匹配到本级别的内置真题时，直接打开本地练习。其他原文会在点击生成后发送给你在 CET Agent 配置的文本模型。</p>
+ <p class="note">未匹配本级别内置真题的原文将发送至文本模型。</p>
  <div class="btns"><button id="generate" class="primary" type="submit">生成三档表达</button>${btn('close', '取消')}</div>
  <p id="form-error" role="status"></p></form>`
     )
@@ -1476,11 +1482,15 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
  <footer>${doc.id ? '中文为真题原文，英文译法供学习参考。' : '中文由你提供，英文译法由文本模型生成。'}</footer>
  <section id="intro"><div class="btns">${btn('begin', title, 'primary large')}${done ? btn('reset', '重新练习') : ''}</div></section>
  ${firstPanel(true)}
+ <p class="note" id="translation-method" hidden></p>
  </article>
  <aside class="front"><div id="stage"></div><div class="intro-copy"><h3>${done === parts.length ? '每句都选好了表达' : `“${esc(parts[i].focus)}”会用英语写吗？`}</h3>
- <p>${done === parts.length ? `已完成 ${done} 句，${grammarTotal()} 句已自查语法。可以再读一遍全文。` : '每句先试一个关键词。卡住了就换成常用说法，或用熟词解释。写完整句后检查语法。'}</p></div></aside>
+ ${done === parts.length ? `<p>已完成 ${done} 句，${grammarTotal()} 句已自查语法。</p>` : ''}</div></aside>
  </div>`
     goTop()
+    material.value = initial?.answer
+      ? { zh: textOf(doc), focus: parts.map(s => s.focus), answer: initial.answer, changes: initial.feedback?.changes }
+      : undefined
     sky.mount($('stage'), 'cover')
   }
   function progress() {
@@ -1499,10 +1509,11 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
  <section class="source-sentence">
  <b class="number">${code(i + 1)}</b><p>${mark(s)}</p>
  </section>
+ <p class="note" id="translation-method" hidden></p>
  ${focusPanel(i)}${firstPanel()}
  <div class="layout">
  <div class="sky-slot"><div id="stage"></div>
- <div class="source-foot"><span>${i + 1} / ${parts.length} 句</span>${i > 0 ? btn('jump-' + (i - 1), '上句 · ' + esc(parts[i - 1].options[rows[i - 1].accepted].method), 'small') : '<span>点选节点或表达方式</span>'}${complete() === parts.length ? btn('finish', '看全文', 'small') : btn('map', '我的路径', 'small')}</div></div>
+ <div class="source-foot"><span>${i + 1} / ${parts.length} 句</span>${i > 0 ? btn('jump-' + (i - 1), '上句 · ' + esc(parts[i - 1].options[rows[i - 1].accepted].method), 'small') : ''}${complete() === parts.length ? btn('finish', '看全文', 'small') : btn('map', '我的路径', 'small')}</div></div>
  <section id="bench" aria-label="试译与语法自查"></section>
  </div></div>`
     sky.mount($('stage'))
@@ -1513,7 +1524,7 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
   function promptWord(s, r) {
     return `<div class="question">
  <h2 id="ask">“<strong>${esc(s.focus)}</strong>”会用英语写吗？</h2>
- <form id="try-word"><input autocomplete="off" autocapitalize="off" spellcheck="false" lang="en" maxlength="250" aria-label="试写目标词或短语" id="word" placeholder="试写英文词或短语，也可直接选" value="${esc(r.word)}"><button type="submit" class="primary">核对用词</button></form>
+ <form id="try-word"><input autocomplete="off" autocapitalize="off" spellcheck="false" lang="en" maxlength="250" aria-label="试写目标词或短语" id="word" placeholder="英文词或短语" value="${esc(r.word)}"><button type="submit" class="primary">核对用词</button></form>
  <p id="word-result" role="status" hidden></p>
  <div class="choices">${s.options.map((o, i) => `<button type="button" class="route-choice" data-route="${i}" data-act="branch-${i}">${glyph(letters[i])}<span><span class="route-title"><b>${esc(o.method)}</b><span>${responses[i]}</span></span><span class="route-desc">${esc(o.idea)}</span></span></button>`).join('')}</div>
  <div class="grammar-hint">${icon('checkbook')}<span>写完记得检查主谓一致、时态和句子结构。</span></div>
@@ -1561,7 +1572,7 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
     const note = $('word-result')
     if (!w) {
       note.hidden = false
-      note.textContent = '试着写英文，或点下方任一种说法。'
+      note.textContent = '请输入英文词或短语。'
       $('word').focus()
       return
     }
@@ -1576,7 +1587,7 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
       choose(hit.indexOf(true), true)
     } else {
       note.hidden = false
-      note.textContent = '本篇的词表没有直接匹配。你的写法也可能成立，选一种表达对照看看。'
+      note.textContent = '本篇词表没有直接匹配，你的写法也可能成立。'
     }
   }
   function choose(j, matched = false) {
@@ -1631,6 +1642,7 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
    <div class="lexical"><h2 lang="en">${esc(o.hint)}</h2><p>${esc(o.reason)}</p></div>
    ${r.reveal[j] ? review(o, r, j) : draftBox(o, r, j)}</div>`
     }
+    material.value = { zh: s.zh, focus: [s.focus], answer: o && r.reveal[j] ? r.drafts[j] : '' }
     if (shift) {
       if (!reduce())
         el.firstElementChild.animate(
@@ -1798,11 +1810,11 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
       .join('')
     modal(
       progressTag(),
-      `<p class="note">只统计已确认的句子。自查时请结合自己的主语、时态和句式。本地规则只提示部分常见语法、标点和大小写问题。</p>
+      `<p class="note">核对主语、时态和句式是否与原意一致。</p>
  ${
    done
      ? `<div class="ai-check"><div class="row"><b>AI 语法复核</b>${btn('audit', '复核已确认的译文', 'primary')}</div>
- <p class="note">点击复核后，仅把已确认的英文译文发送给你配置的主文本模型。修改建议由你决定是否采用。</p>
+ <p class="note">仅将已确认的英文译文发送至主文本模型。</p>
  <div id="issues" role="status"></div></div>`
      : ''
  }<div class="check-list">${items}</div>
@@ -1869,10 +1881,15 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
     view = 'finish'
     heading()
     const own = rows.filter((r) => r.useDraft).length
+    const i = rows.findIndex(r => r.useDraft && r.committed)
+    material.value = i >= 0
+      ? { zh: parts[i].zh, focus: [parts[i].focus], answer: rows[i].committed }
+      : undefined
     node.innerHTML = `<article class="paper final"><div class="origin-top"><span class="source">${esc(source(doc))}</span>${btn('map', icon('tree') + '按句回看')}</div>
  <h2>${esc(doc.title)} · 全文译稿</h2>
  <p class="note">共 ${parts.length} 句，采用了 ${own} 句自己的试译和 ${parts.length - own} 句参考译文。</p>
  <p id="translation" lang="en">${esc(combined())}</p>
+ <p class="note" id="translation-method" hidden></p>
  ${resultBox()}
  <div class="finish-check"><div><h3 id="final-progress">${progressTag()}</h3><p>通读全文，检查主谓、时态、代词指向和前后衔接。</p></div>${btn('grammar', '逐句检查语法', 'primary')}</div>
  <div class="btns">${btn('copy', icon('copy') + '复制译稿')}${btn('chapters', '切换篇目')}${btn('reset', '重新练习')}</div></article>`
@@ -2044,6 +2061,7 @@ export function mountTree(root, book, incoming, showSettings, examDraft) {
     signal?.abort()
     signal = undefined
     clearTimeout(toastId)
+    stopMethod()
     prefs.disconnect()
     life.abort()
     if (dialog.open) dialog.close()

@@ -21,7 +21,17 @@ export interface Workshop {
   moves: string[]
   tasks: Drill[]
 }
+export interface TeachingProfile {
+  principle: string
+  when: string
+  checks: string[]
+  pitfall: string
+  example?: { source: string; contrast: string; revision: string; why: string }
+  before: string
+  after: string
+}
 export interface Method {
+  profile?: TeachingProfile
   workshop?: Workshop
   title: string
   category: Category
@@ -61,10 +71,31 @@ export interface SkillMarket {
   skills: Skill[]
   jobs: Job[]
   active_id: string | null
+  active_by_category?: Record<string,string>
+  profiles?: Record<string,TeachingProfile>
 }
 
-export async function setTeaching(skillId: string | null) {
-  return request<{ active_id: string | null }>('/active', { skill_id: skillId })
+export function methodDestination(s: Skill): string {
+  switch (s.category) {
+    case '阅读':
+      return ['reading-match','bili-laowai-match','bili-helen-pair'].includes(s.id) ? '/reading/coach' : '/reading'
+    case '词汇': return '/wordbook'
+    case '口语': return s.id === 'bili-gavin-link' ? '/speaking?mode=shadowing' : '/speaking'
+    case '听力': return '/listening'
+    case '写作':
+      if (s.id === 'writing-argument') return '/writing?mode=review'
+      return s.id === 'bili-shi-functions' ? '/writing?mode=blocks' : '/writing?mode=practice'
+    case '翻译':
+      if (s.id === 'translation-core') return '/translation?train=passage'
+      return s.id === 'bili-liu-paraphrase' ? '/translation?train=tree' : '/translation?train=sentence'
+    default: return '/'
+  }
+}
+
+export async function setTeaching(skillId: string | null, category?: string) {
+  return request<{ active_id: string | null; active_by_category?: Record<string,string> }>(
+    '/active', { skill_id: skillId, ...(category ? { category } : {}) }
+  )
 }
 
 export async function request<T>(path = '', data?: object, remove = false): Promise<T> {
@@ -83,14 +114,17 @@ export async function request<T>(path = '', data?: object, remove = false): Prom
       const detail = result?.detail
       throw new Error(typeof detail === 'string' ? detail : detail?.[0]?.msg || '操作失败，请稍后重试')
     }
+    if (!path && Array.isArray(result?.skills) && result.profiles) {
+      for (const item of result.skills) item.profile = result.profiles[item.id] ?? item.profile
+    }
     return result as T
   } finally {
     window.clearTimeout(timer)
   }
 }
 
-function portable({ title, category, summary, steps, source, author, version, workshop }: Method): Method {
-  return { title, category, summary, steps, source, author, version, ...(workshop ? {workshop} : {}) }
+function portable({ profile, title, category, summary, steps, source, author, version, workshop }: Method): Method {
+  return { title, category, summary, steps: profile?.checks ?? steps, source, author, version, ...(profile ? {profile} : workshop ? {workshop} : {}) }
 }
 
 export function parseMethod(text: string): Method {
@@ -104,7 +138,14 @@ export function parseMethod(text: string): Method {
   if (!item || !categories.includes(item.category) || !hasText(item.title) || !hasText(item.summary)
     || !Array.isArray(item.steps) || !item.steps.length || !item.steps.every(hasText)
     || ![item.source, item.author, item.version].every(v => typeof v === 'string')) {
-    throw new Error('请检查方法名称、分类、简介、步骤列表、来源、作者和版本字段。')
+    throw new Error('请检查方法名称、分类、简介、判断要点、来源、作者和版本字段。')
+  }
+  const p = item.profile
+  if (p && (![p.principle, p.when, p.before, p.after].every(hasText)
+    || !Array.isArray(p.checks) || !p.checks.length || !p.checks.every(hasText)
+    || typeof p.pitfall !== 'string'
+    || (p.example && ![p.example.source,p.example.contrast,p.example.revision,p.example.why].every(hasText)))) {
+    throw new Error('教学方法的判断依据或对照内容不完整。')
   }
   const w = item.workshop
   const triple = (values: unknown, check: (value: unknown)=>boolean) => Array.isArray(values) && values.length===3 && values.every(check)
@@ -123,17 +164,16 @@ function line(value: string) {
     .replace(/([\\`*_{}[\]()#+.!|~-])/g, '\\$1')
 }
 
-function lessonMarkdown(w: Workshop) {
+function profileMarkdown(method: Method) {
+  const p = method.profile
+  const e = p?.example
   return [
-    '## 使用条件', '', line(w.fit), '', line(w.limit), '',
-    '## 示范', '', line(w.example), '', ...w.moves.map((v,i)=>(i+1)+'. '+line(v)), '',
-    '## 分步练习', '', '每次只展示当前题目，等待作答。答错时只给对应线索，让学生重试。答对后再讲依据，换题复测。', '',
-    ...w.tasks.flatMap((q,i) => [
-      '### '+['辨认','应用','迁移'][i], '', ...(q.audio ? ['朗读材料　'+line(q.audio),''] : []),
-      line(q.prompt), '', ...q.options.map((v,j)=>'- '+ 'ABC'[j]+'. '+line(v)), '',
-      ...q.hints.flatMap((h,j)=>h?['选 '+ 'ABC'[j]+' 时提示　'+line(h),'']:[]),
-      '核对 '+ 'ABC'[q.answer]+'　'+line(q.why), ''
-    ])
+    ...(p ? ['## 方法原理', '', line(p.principle), '', '## 适用时机', '', line(p.when), ''] : []),
+    '## 判断要点', '', ...(p?.checks ?? method.steps).map(item => '- ' + line(item)), '',
+    ...(p?.pitfall ? ['## 易错边界', '', line(p.pitfall), ''] : []),
+    ...(p ? ['## 作答前', '', line(p.before), '', '## 作答后', '', line(p.after), ''] : []),
+    ...(e ? ['## 纠错对照', '', line(e.source), '', '误判　' + line(e.contrast), '',
+      '修正　' + line(e.revision), '', line(e.why), ''] : [])
   ]
 }
 
@@ -142,9 +182,7 @@ export function download(skill: Skill, markdown: boolean) {
   const name = skill.id.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 58).replace(/^-|-$/g, '')
   const content = markdown ? [
     '---', 'name: cet-' + (name || 'practice'), 'description: ' + JSON.stringify(method.summary.replace(/\s+/g, ' ')),
-    '---', '', '# ' + line(method.title), '', line(method.summary), '', '## 带练步骤', '',
-    ...method.steps.map((step, index) => (index + 1) + '. ' + line(step)), '',
-    ...(method.workshop ? lessonMarkdown(method.workshop) : []),
+    '---', '', '# ' + line(method.title), '', line(method.summary), '', ...profileMarkdown(method),
     '- 分类：' + method.category, '- 作者：' + line(method.author), '- 版本：' + line(method.version),
     '- 来源：' + line(method.source),
     ...(skill.course ? ['- 课程参考：' + line(skill.course.teacher + ' · ' + skill.course.video),

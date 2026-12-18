@@ -43,13 +43,13 @@ watch([metric, retry, offset], async (_, __, cleanup) => {
 <template>
   <div class="lr-grid lr-profile">
     <section class="lr-panel">
-      <div class="lr-row"><h2>能力画像</h2><span class="lr-note">近 {{ data.days }} 天 · 选择分项看依据</span></div>
+      <div class="lr-row"><h2>能力画像</h2><span class="lr-note">近 {{ data.days }} 天</span></div>
       <div v-if="areas.length" class="lr-areas" role="group" aria-label="按能力筛选">
         <button v-for="key in ['',...areas]" :key="key" :aria-pressed="area===key" @click="area=key;selected=ranked[0]?.id">
           {{ key ? (modules[key] || key) : '全部' }}
         </button>
       </div>
-      <p v-if="!data.metrics.length">尚无可展示的能力记录。先从一项短练习开始。</p>
+      <p v-if="!data.metrics.length">暂无记录</p>
       <template v-for="m in ranked" :key="m.id">
         <button class="lr-metric" :aria-pressed="metric?.id === m.id" @click="selected=m.id">
           <span class="lr-row"><strong>{{ m.label }}</strong><b class="lr-num">{{ m.value }}</b></span>
@@ -60,7 +60,7 @@ watch([metric, retry, offset], async (_, __, cleanup) => {
           <p>{{ m.detail }}</p>
           <p v-if="m.delta_pp != null" class="lr-note">较前一期{{ m.delta_pp === 0 ? '持平' : (m.delta_pp > 0 ? '增加 ' : '减少 ') + Math.abs(m.delta_pp) + ' 个百分点' }}</p>
           <p v-if="m.suggestion" class="lr-next">{{ m.suggestion }}</p>
-          <a class="lr-mobile-evidence" href="#lr-evidence" @click.prevent="($refs.evidencePanel as HTMLElement)?.focus()">查看材料与纳入条件 ↓</a>
+          <a class="lr-mobile-evidence" href="#lr-evidence" @click.prevent="($refs.evidencePanel as HTMLElement)?.focus()">查看统计依据</a>
         </div>
       </template>
     </section>
@@ -77,7 +77,7 @@ watch([metric, retry, offset], async (_, __, cleanup) => {
           <h3>全文思维树 · 辅助训练</h3>
           <p>完成 {{ translation.tree.finished }} 篇 · 自译 {{ translation.tree.own }} 句 · 参考 {{ translation.tree.routes.reduce((a,b)=>a+b,0) - translation.tree.own }} 句</p>
           <p v-if="translation.tree.finished" class="lr-note">其中 {{ translation.tree.hints }} 句在自己试译前查看了整句参考。</p>
-          <p class="lr-note">降级 / 普通 / 精准表达各 {{ translation.tree.routes.join(' / ') }} 句。选路不代表能力等级。</p>
+          <p class="lr-note">降级 / 普通 / 精准表达各 {{ translation.tree.routes.join(' / ') }} 句。</p>
           <p v-if="translation.tree.checks">语法复核 {{ translation.tree.checks }} 次，自译句共提示 {{ translation.tree.issues }} 处。</p>
           <p v-if="translation.tree.comparisons">两稿对比 {{ translation.tree.comparisons }} 次，AI 指出 {{ translation.tree.improved }} 处自译句改善。</p>
           <a class="rl-action" href="#/translation?train=passage">换篇独立练习</a>
@@ -89,13 +89,11 @@ watch([metric, retry, offset], async (_, __, cleanup) => {
             <span class="lr-meter"><i :style="{width: d.mean/d.max*100+'%'}" /></span>
           </div></div>
         </div>
-        <p class="lr-note">{{ translation.groups.length ? '仅看同组独立段落的 AI 模拟均分。每组至少 3 篇才标为已观察，不折算考试分数。' : '还没有独立段落的批改分数。请先独立提交新段落，再点击 AI 批改。' }}</p>
         <template v-if="translation.issues.length">
           <h3>首答中提示的问题</h3>
           <p v-for="i in translation.issues" :key="i.label" class="lr-row"><span>{{ i.label }}</span><span class="lr-num">{{ i.count }} 次 · {{ i.topics }} 个专题</span></p>
-          <p class="lr-note">每次作答同类问题计一次，润色建议不计。请结合原句核对。</p>
         </template>
-        <div class="lr-actions"><RouterLink :to="'/translation?train='+translation.mode">换题练习 · {{ translation.counts.find(r=>r.mode===translation?.mode)?.label }} →</RouterLink></div>
+        <div class="lr-actions"><RouterLink :to="'/translation?train='+translation.mode">换题练习 · {{ translation.counts.find(r=>r.mode===translation?.mode)?.label }}</RouterLink></div>
       </section>
       <section id="lr-evidence" ref="evidencePanel" class="lr-panel" tabindex="-1">
         <div class="lr-row"><h2>{{ metric.label }}</h2><span class="lr-status">统计依据</span></div>
@@ -106,19 +104,14 @@ watch([metric, retry, offset], async (_, __, cleanup) => {
         <p v-if="busy" role="status">正在读取证据…</p>
         <p v-else-if="error" role="alert">无法获取明细。<button @click="retry++">重试</button></p>
         <template v-else-if="evidence?.items.length">
-          <p class="lr-note">包含可用样本与仅计训练的记录。第 {{ offset+1 }}–{{ offset+evidence.items.length }} 条，共 {{ evidence.total }} 条。</p>
+          <p class="lr-note">第 {{ offset+1 }}–{{ offset+evidence.items.length }} 条，共 {{ evidence.total }} 条。</p>
           <div class="lr-scroll"><FactRows :rows="evidence.items" /></div>
           <div v-if="offset || evidence.total > evidence.items.length" class="lr-actions">
             <button :disabled="offset===0" @click="offset=Math.max(0,offset-20)">上一页</button>
             <button :disabled="offset+evidence.items.length>=evidence.total" @click="offset+=evidence.items.length">下一页</button>
           </div>
         </template>
-        <p v-else>这个观察窗口内还没有相关记录，暂不判断强弱。</p>
-      </section>
-      <section class="lr-panel">
-        <h3>怎样理解这些记录</h3>
-        <p>听力和阅读只用同条件的独立首答观察表现。提示、重复练习和条件不明的作答单独保留。</p>
-        <p>练习次数说明投入，无法代替能力测评。不同量表分开展示，没有评分时不计零分。</p>
+        <p v-else>所选时段暂无相关记录。</p>
       </section>
     </div>
   </div>

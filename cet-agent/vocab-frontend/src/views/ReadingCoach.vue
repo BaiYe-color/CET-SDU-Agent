@@ -1,7 +1,10 @@
 <script setup>
 import TeachingExplanation from '@/components/TeachingExplanation.vue'
+import {methodFor} from '@/composables/teaching'
+import {coachReview} from '@/utils/readingMethod'
 import {nextTick,ref,computed,onUnmounted,reactive,watch} from 'vue'
 import {useRoute,useRouter} from 'vue-router'
+import ReadingTabs from '@/components/ReadingTabs.vue'
 import TopNav from '@/components/TopNav.vue'
 import { currentLevel } from '@/composables/vocabSession'
 import { trackLearning } from '@/utils/learningTrail'
@@ -25,6 +28,13 @@ const mode=ref(route.query.mode==='exam'?'exam':'guide'),limit=ref(120),elapsed=
 const report=computed(()=>grade(q.value,s)),all=computed(()=>Object.assign({},...Object.values(q.value.paras)))
 const stepTimes=ref([]),pace=computed(()=>[.15,.35,.55,.8,1][s.stage]||1)
 const reveal=computed(()=>s.stage===5||(!s.exam&&(s.stage>0||review.value)))
+const readingMethod=computed(()=>methodFor('阅读'))
+const focusQuestion=computed(()=>{
+ if(s.stage!==0||s.exam||!review.value||!readingMethod.value)return '你划出的词里，哪个最能缩小查找范围？'
+ const missed=stem.value.masks.findIndex(group=>!group.every(n=>s.marks.includes(n)))
+ return missed<0?`「${q.value.focus.join('」和「')}」分别限定了什么？`:`漏掉「${q.value.focus[missed]}」，会把哪些情况也算进去？`
+})
+const feedback=computed(()=>s.stage===5&&readingMethod.value?coachReview(readingMethod.value,q.value,all.value,s):null)
 const reader=ref()
 const ids=computed(()=>Object.keys(all.value))
 const shown=computed(()=>Object.entries(q.value.paras).filter(([k,lines])=>s.stage===1||s.stage===5||Object.keys(lines).some(n=>s.opened.includes(n))))
@@ -193,11 +203,12 @@ const isProof=k=>s.stage===5&&(k===q.value.proof||k===q.value.context)
 const label=i=>names[i]+'　'+lessons[i].no
 </script>
 <template>
-<TopNav active="coach" @level-change="changeLevel"/>
+<TopNav active="reading" @level-change="changeLevel"/>
+<ReadingTabs current="guide" />
 <main class="coach" aria-labelledby="coach-title">
  <header>
   <div class="coach-heading">
-   <h1 id="coach-title">真题带练</h1>
+   <h1 id="coach-title">阅读指导</h1>
    <span aria-live="polite">{{caseLevel(id)}}{{preview?' · 跨级试练':''}}</span>
   </div>
   <div class="settings">
@@ -206,7 +217,7 @@ const label=i=>names[i]+'　'+lessons[i].no
    <select :value="id" aria-label="切换真题" @change="switchCase(+$event.target.value)">
     <option v-for="i in sameLevel" :key="i" :value="i">{{lessons[i].tag.slice(0,2)}}　{{label(i)}}</option>
    </select>
-   <select v-model="mode" :disabled="started" aria-label="模式"><option value="guide">分步带练</option><option value="exam">限时自测</option></select>
+   <select v-model="mode" :disabled="started" aria-label="模式"><option value="guide">分步指导</option><option value="exam">限时自测</option></select>
    <select v-if="mode==='exam'" v-model.number="limit" :disabled="started" aria-label="单题训练时间">
     <option v-for="n in [30,45,60,90,120,150,180]" :value="n" :key="n">{{n}} 秒</option>
    </select>
@@ -249,22 +260,22 @@ const label=i=>names[i]+'　'+lessons[i].no
    </template>
    <div v-if="!s.stage&&review" class="keylist">
     <p v-for="(m,i) in stem.masks" :key="i"><strong>{{q.focus[i]}}</strong>{{m.every(n=>s.marks.includes(n))?'已划中':'留意这处限定'}}</p>
-    <p><TeachingExplanation :text="q.clue" question="你划出的词里，哪个最能缩小查找范围？" /></p>
+    <p><TeachingExplanation category="阅读" phase="before" :show-method="false" :text="q.clue" :question="focusQuestion" /></p>
    </div>
-   <div v-else-if="!s.stage" class="pencil"><svg width="90" height="30" viewBox="0 0 90 30"><path d="M3 24 Q31 18 69 24" stroke="var(--cet-brand)" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M70 23 L73 14 L85 2 L90 7 L78 19Z" fill="var(--cet-brand-deep)"/></svg><span>{{started?'按住拖过词组，点一下可以擦除。':'开始后，先在题干中划出定位词。'}}</span></div>
   </article>
   <aside>
    <div class="timer"><b>{{steps[s.stage]}}</b><time>{{stamp(mode==='exam'?Math.max(0,limit-elapsed):elapsed)}}</time></div>
    <progress v-if="mode==='exam'" :value="elapsed" :max="limit"/>
    <template v-if="!started">
-    <h2>先读题干，哪些词值得回原文找？</h2><p><TeachingExplanation text="把能区分段落的词留下。接下来，找出原文换了哪种说法。" question="把题干里到处都能见到的词划掉，还剩下哪些线索？" /></p>
-    <p v-if="mode==='exam'">单题训练预算 {{limit}} 秒。到时自动交卷，交卷后显示参考划线。四六级阅读整节共 40 分钟。</p>
+    <h2>先读题干，哪些词值得回原文找？</h2>
+    <p v-if="mode!=='exam'"><TeachingExplanation category="阅读" phase="before" text="把能区分段落的词留下，找出原文换了哪种说法。" question="把题干里到处都能见到的词划掉，还剩下哪些线索？" /></p>
+    <p v-if="mode==='exam'">限时 {{limit}} 秒，到时自动交卷。</p>
     <button class="next" @click="begin">开始{{mode==='exam'?'计时':'划词'}}</button>
    </template>
    <template v-else-if="s.stage<5">
     <h2 v-if="!s.stage">{{review?'对照参考划线':'划出最有区分度的词组。'}}</h2>
     <p v-if="review">覆盖 {{report.focus}} / {{q.focus.length}} 组参考词。{{s.marks.length>stem.masks.flat().length+1?'还可以精简，留下决定题意的词。':'下一步，带着这些词扫读原文。'}}</p>
-    <template v-if="s.stage===1"><h2>在全文里选出你想细读的范围。</h2><p>拖过连续的句子，或点选多处原文。再点一次可取消。</p></template>
+    <template v-if="s.stage===1"><h2>在全文里选出你想细读的范围。</h2></template>
     <template v-if="s.stage===2"><h2>原文怎样改写了它？</h2><h3>{{q.target}}</h3>
      <button class="pick" v-for="(w,i) in q.words" :class="{chosen:s.pair===i}" :key="w" @click="s.pair=i;warn=''">{{w}}</button>
     </template>
@@ -287,16 +298,18 @@ const label=i=>names[i]+'　'+lessons[i].no
     <p v-if="!report.answer&&q.reject[s.answer]">{{q.reject[s.answer]}}</p>
     <p>参考划词 {{report.focus}} / {{q.focus.length}}　{{report.pair?'改写正确':'再看改写'}}</p>
     <h3>{{q.target}} ↔ {{q.words[q.right]}}</h3>
-    <p>{{q.context?q.context+' ＋ ':''}}{{q.proof}}　{{q.why}}</p><p><TeachingExplanation :text="q.explain" question="原文中的哪种说法对应了题干的关键词？" /></p>
+    <p>{{q.context?q.context+' ＋ ':''}}{{q.proof}}　{{q.why}}</p>
+    <p v-if="feedback&&readingMethod?.profile?.after"><strong>{{readingMethod.title}}</strong>　{{readingMethod.profile.after}}</p>
+    <p><TeachingExplanation category="阅读" phase="after" :show-method="false" :text="feedback?.text??q.explain" :question="feedback?.question??'原文中的哪种说法对应了题干的关键词？'" /></p>
     <details><summary>干扰项与用时</summary><p v-for="(v,k) in q.reject" :key="k">{{k}}　{{v}}</p><div v-for="(n,i) in stepTimes" :key="i">{{steps[i]}}　{{n-(stepTimes[i-1]||0)}} 秒</div></details>
     <div class="actions">
-     <RouterLink :to="'/synonyms?star='+q.star">进入同义星系</RouterLink>
+     <RouterLink class="art-link" :to="'/synonyms?star='+q.star">进入同义星系</RouterLink>
      <button class="next" @click="nextCase">{{sameLevel.length===1?'再练本题':'下一题'}}</button>
     </div>
    </template>
   </aside>
  </section>
- <footer><a class="art-link" v-if="!s.exam||s.stage===5" :href="'https://www.bilibili.com/video/'+q.url" target="_blank" rel="noreferrer">对照 B 站原课</a><span>　{{position+1}} / {{sameLevel.length}}　{{caseLevel(id)}} 真题带练</span></footer>
+ <footer><a class="art-link" v-if="!s.exam||s.stage===5" :href="'https://www.bilibili.com/video/'+q.url" target="_blank" rel="noreferrer">对照 B 站原课</a><span>　{{position+1}} / {{sameLevel.length}}</span></footer>
 </main>
 </template>
 <style scoped>
@@ -320,9 +333,9 @@ const label=i=>names[i]+'　'+lessons[i].no
 .coach-heading span { padding:3px 10px; border-radius:7px; color:var(--cet-brand-deep); background:var(--cet-brand-tint); font-size:14px; font-weight:600 }
 .coach header { margin-bottom:24px }
 .coach{width:min(1340px,94vw);margin:24px auto;color:var(--cet-ink,#162b4c);line-height:1.55;font-size:15px}
-header,.settings,.actions,.drawbar,.timer,.process,.pencil{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.settings,.actions,.drawbar,.timer,.process{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 header,.timer,.process{justify-content:space-between}h2,h3,p{margin:8px 0 14px}h2{font-size:21px}h3{font:23px Georgia,serif;color:var(--cet-brand-deep)}
-a,.more,.teacher{color:var(--cet-brand-deep);text-decoration:none}button,select{font:inherit;border:1px solid var(--cet-input-border);border-radius:10px;color:inherit;background:transparent;padding:8px 12px;cursor:pointer}select{background:var(--cet-card-bg);min-width:0}button:disabled{opacity:1;cursor:default}button:focus-visible{outline:2px solid #ea9316;outline-offset:3px}button:not(:disabled):hover{border-color:var(--cet-brand)}
+a,.more,.teacher{color:var(--cet-brand-deep);text-decoration:none}button,select,.actions .art-link{font:inherit;border:1px solid var(--cet-input-border);border-radius:10px;color:inherit;background:transparent;padding:8px 12px;cursor:pointer}select{background:var(--cet-card-bg);min-width:0}button:disabled{opacity:1;cursor:default}button:focus-visible{outline:2px solid #ea9316;outline-offset:3px}button:not(:disabled):hover{border-color:var(--cet-brand)}
 .process{margin:10px 0 23px;gap:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}.process div{display:flex;gap:10px;align-items:center;position:relative;color:var(--cet-muted)}
 .process div:not(:last-child):after{content:'';height:2px;background:var(--cet-input-border);flex:1;margin-right:12px}.process .done:after{background:var(--cet-brand)!important}.process i{display:grid;place-items:center;border-radius:50%;width:30px;height:30px;border:1px solid var(--cet-input-border);font:17px Georgia}
 .process .active,.process .done{color:var(--cet-brand-deep);font-weight:600}.active i,.done i{background:var(--cet-brand);color:var(--cet-brand-fg);box-shadow:0 0 0 5px #498cfe1f}
@@ -331,12 +344,12 @@ article,aside{padding:clamp(22px,3vw,48px);min-width:0}aside{background:var(--ce
 .stem{font:clamp(24px,2.35vw,40px)/1.55 Georgia,serif;margin:22px 0}.writing{touch-action:none;user-select:none}.stem b{font-weight:400;color:var(--cet-brand);margin-right:.2em}.stem button{display:inline-block;position:relative;border:none;padding:0 .095em;border-radius:4px}.writing button{cursor:crosshair}.mine,.student{background:linear-gradient(transparent 55%,var(--coach-mark) 55%,var(--coach-mark) 90%,transparent 90%)}
 .stem svg{width:100%;height:14px;position:absolute;left:0;bottom:-3px;overflow:visible;pointer-events:none}path{vector-effect:non-scaling-stroke}.stem path{fill:none;stroke:var(--cet-brand);stroke-width:3;stroke-linecap:round;stroke-dasharray:320;animation:ink .42s var(--delay) ease-out both}.stem path.nib{animation:write .22s var(--delay) linear both;stroke:var(--cet-brand-deep);stroke-width:5}
 @keyframes ink{from{stroke-dashoffset:320}to{stroke-dashoffset:0}}@keyframes write{0%{opacity:0}10%,85%{opacity:1}100%{transform:translateX(100%);opacity:0}}
-.drawbar{font-size:14px}.drawbar button,.more{border:0;padding:5px}.pencil{margin-top:48px;color:var(--cet-muted);font-size:14px}.keylist{margin-top:24px}.keylist strong{font:20px Georgia;color:var(--cet-brand-deep);margin-right:16px}
+.drawbar{font-size:14px}.drawbar button,.more{border:0;padding:5px}.keylist{margin-top:24px}.keylist strong{font:20px Georgia;color:var(--cet-brand-deep);margin-right:16px}
 .para{display:grid;grid-template-columns:38px auto;gap:10px;align-items:start;padding:13px 5px;border-top:1px solid var(--cet-line)}.tag{padding:6px}.selected .tag,.next{background:var(--cet-brand);color:var(--cet-brand-fg);border-color:var(--cet-brand)}.sentence{font:19px/1.57 Georgia,serif;text-align:left;padding:2px 4px;border:none;border-radius:5px}
 .sentence:not(:disabled):hover,.selected,.evidence{background:var(--cet-brand-tint-2)}.proof{background:var(--coach-proof)}.decoy{background:var(--coach-decoy)}
 .timer{color:var(--cet-brand-deep);margin-bottom:20px}time{font:22px Georgia;font-variant-numeric:tabular-nums}progress{width:100%;accent-color:var(--cet-brand)}
 .pick{font:19px/1.3 Georgia,serif;display:block;width:100%;text-align:left;margin:9px 0;background:var(--cet-surface)}.pick.chosen{border-color:var(--cet-brand);box-shadow:inset 4px 0 var(--cet-brand)}.actions{margin-top:24px;gap:9px}.next{margin-left:auto;padding:10px 18px}.hint{color:var(--cet-brand-deep)}p[role=alert]{color:var(--coach-alert)}summary{cursor:pointer}
-@media(max-width:850px){.paper{grid-template-columns:1fr}.process div{flex-direction:column;gap:5px;font-size:clamp(11px,3vw,12px);white-space:nowrap}.process div:after{display:none}.settings{gap:5px}select{max-width:100%;font-size:13px;padding:7px}.pencil{margin-top:18px}.stem{margin:12px 0}article,aside{padding:18px}.sentence{font-size:17px}h2{font-size:18px}.para{grid-template-columns:28px auto}.coach{margin-top:12px}}
+@media(max-width:850px){.paper{grid-template-columns:1fr}.process div{flex-direction:column;gap:5px;font-size:clamp(11px,3vw,12px);white-space:nowrap}.process div:after{display:none}.settings{gap:5px}select{max-width:100%;font-size:13px;padding:7px}.stem{margin:12px 0}article,aside{padding:18px}.sentence{font-size:17px}h2{font-size:18px}.para{grid-template-columns:28px auto}.coach{margin-top:12px}}
 @media(prefers-reduced-motion:reduce){.stem path{animation:none}.stem .nib{display:none}}
 .rangebar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px;margin-bottom:10px;color:var(--cet-brand-deep)}.rangebar button{font-size:13px;padding:4px 9px}.reader{max-height:52vh;min-height:140px;overflow:auto;padding:4px 10px 12px 0;scrollbar-width:thin;scrollbar-color:#a3b8da transparent;overscroll-behavior:contain}.picking{user-select:none}.para .sentence{display:inline;white-space:normal;color:var(--cet-ink);padding:2px 3px;vertical-align:baseline;cursor:default}.picking .sentence{cursor:crosshair}.sentence.focus,.sentence.focus:hover{background:var(--coach-focus);box-shadow:inset 0 -2px #bd8623}.tag{color:var(--cet-brand);font:italic 20px Georgia}.pick.letter{display:inline-block;width:15%;margin:4px 1% 4px 0;text-align:center;padding:7px}.paper{overflow:visible}.paper aside{border-radius:0 20px 20px 0}.paper aside .actions{position:sticky;bottom:0;padding-block:12px;background:var(--cet-brand-tint)}.paper article{padding:clamp(16px,2.1vw,34px)}.paper .stem{font-size:clamp(20px,1.96vw,30px);line-height:1.5;margin:12px 0 20px}.reader .para{display:block;text-align:left;margin:0;padding:12px 0}.reader .para .tag{float:left;margin:1px 9px 0 0}.reader .para .sentence{display:inline;padding:3px 6px;margin:2px 0}
 @media(max-width:850px){.reader{max-height:43vh}.paper aside{border-radius:0 0 20px 20px;border-left:0;border-top:1px solid var(--cet-line)}}

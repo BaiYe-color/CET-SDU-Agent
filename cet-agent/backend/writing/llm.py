@@ -10,6 +10,7 @@ from pydantic import BaseModel, ValidationError
 
 from backend.agent.openai_compat import chat_completion_controls
 from backend.config import settings
+from backend.rag import retrieve
 from backend.writing.rubric import CET_HOLISTIC_RUBRIC, WORD_RANGES
 from backend.writing.schemas import (
     CriticResult,
@@ -239,6 +240,8 @@ class DeepSeekWritingRunner:
         )
         if custom.strip():
             system += f"\nExtra requirement from the user (respect it): {custom.strip()}"
+        references = await retrieve(level, "writing", " ".join([*theme_labels, *genre_labels, custom]))
+        system += references.prompt()
         payload = {"level": level, "themes": theme_labels, "genres": genre_labels}
         if learning_context and learning_context.get("status") == "used":
             system += (

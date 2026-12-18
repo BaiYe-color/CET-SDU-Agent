@@ -1,5 +1,9 @@
 <script setup lang="ts">
+import RetrievalSources from '@/components/RetrievalSources.vue'
+import type { RetrievalSource } from '@/utils/retrieval'
 import TeachingExplanation from '@/components/TeachingExplanation.vue'
+import { methodFor } from '@/composables/teaching'
+import { readingReview, type ReadingObservation } from '@/utils/readingMethod'
 import { bookFromLevel, type CetLevel as Level, type Book as ApiLevel } from '@/composables/vocabSession'
 import { computed, nextTick, onActivated, onDeactivated, onMounted, ref, watch } from 'vue'
 import { activityKey, freshMaterial, trainingQuery } from '@/utils/trainingTarget'
@@ -39,7 +43,7 @@ type TopicOption = {
 }
 type ExerciseDto = ExerciseSummary & {
   instruction: string
-  content: { passages: Array<{ label: string; title: string; text: string }>; word_bank: string[] }
+  content: { references?: RetrievalSource[]; passages: Array<{ label: string; title: string; text: string }>; word_bank: string[] }
   questions: ExerciseQuestion[]
   is_original: boolean
   pool_hit?: boolean
@@ -430,11 +434,6 @@ const lengthGuide = computed(() => {
   if (readingType.value === 'paragraph_matching') return cet6 ? '约 1100–1300 词' : '约 900–1100 词'
   return cet6 ? '每篇约 400–460 词' : '每篇约 300–350 词'
 })
-const difficultyCopy = computed(() =>
-  props.level === 'CET-6'
-    ? '更长文章、更密集的长难句、更深词汇，以及需要整合信息的推理型干扰项。'
-    : '文章更紧凑，场景更日常，以细节定位和清晰的同义替换为主。'
-)
 
 // Keep an unfinished exercise and its requests attached to this level.
 let pausedAt = 0
@@ -786,12 +785,11 @@ function allAnswered() {
 
 
 type ProbeStep = 'start' | 'locate' | 'interpret' | 'skip'
-type ReadingProbe = {
+type ReadingProbe = ReadingObservation & {
   attempt_id: string
   version: number
   stage: 'offered' | 'locate' | 'interpret' | 'completed'
   revealed: boolean
-  q_no: number
   stem: string
   options: Record<string, string>
   evidence: string | null
@@ -807,11 +805,21 @@ const probeAnswer = ref('')
 const probeWords = ref('')
 const observation = ref('')
 const checkPanel = ref<HTMLElement>()
+const reviewedProbe = ref<ReadingObservation>()
+const readingMethod = computed(() => methodFor('阅读'))
+const readingFeedback = computed(() => {
+  const method = readingMethod.value
+  const exercise = activeExamExercise.value
+  const result = attemptResult.value
+  if (!method || !exercise || !result || result.revealed === false || pendingProbe.value || result.exercise_id !== exercise.id) return
+  return new Map(result.questions.map(row => [row.q_no, readingReview(method, exercise, row, reviewedProbe.value)]))
+})
 
 function clearProbe() {
   pendingProbe.value = checkError.value = observation.value = ''
   probeQuote.value = probeAnswer.value = probeWords.value = ''
   probe.value = null
+  reviewedProbe.value = undefined
   checking.value = false
 }
 
@@ -860,6 +868,7 @@ async function checkReading(action?: ProbeStep, missing = false) {
       throw new Error('检查已结束，未能读取解析，请重试。')
     }
     showResult(exercise, row)
+    reviewedProbe.value = state
     observation.value = state.observation
   } catch (error) {
     if (current()) checkError.value = error instanceof Error ? error.message : '读取错因检查失败，请重试。'
@@ -1009,16 +1018,12 @@ onMounted(async () => {
       }"
     >
       <CampusScene scene="reading">
-        <h1>阅读专项训练</h1>
+        <h1>阅读题库</h1>
         <div class="exam-summary" aria-label="阅读考试信息">
           <div><strong>30</strong><span>题目</span></div>
           <div><strong>40</strong><span>分钟</span></div>
           <div><strong>35%</strong><span>卷面占比</span></div>
         </div>
-        <RouterLink to="/coach" class="coach-link">
-          真题带练
-          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 10h14m-6-6 6 6-6 6"/></svg>
-        </RouterLink>
       </CampusScene>
       <p v-if="targetMessage" role="status" class="status">{{ targetMessage }}</p>
 
@@ -1041,11 +1046,11 @@ onMounted(async () => {
             @click="chooseSource('exam')"
           >
             <span class="source-icon">卷</span>
-            <span><b>历年真题</b><small>按年份选择试卷</small></span>
+            <span><b>历年真题</b></span>
           </button>
           <button type="button" :class="{ active: source === 'ai' }" :aria-pressed="source === 'ai'" @click="chooseSource('ai')">
             <span class="source-icon">AI</span>
-            <span><b>AI 仿真训练</b><small>按题型生成原创练习</small></span>
+            <span><b>AI 仿真训练</b></span>
           </button>
         </div>
 
@@ -1166,7 +1171,13 @@ onMounted(async () => {
           </div>
           <div class="timer-preview"><span>阅读限时</span><strong>40:00</strong></div>
         </header>
-        <p class="exam-instruction">{{ activeExamExercise.instruction }}</p>
+        <p class="exam-instruction">
+          {{ activeExamExercise.instruction }}
+          <template v-if="!attemptResult && !pendingProbe && readingMethod?.profile?.before">
+            <br><strong>{{ readingMethod.title }}</strong>　{{ readingMethod.profile.before }}
+          </template>
+        </p>
+        <RetrievalSources v-if="attemptResult" :items="activeExamExercise.content.references" />
 
         <div v-if="activeExamExercise.exercise_type === 'banked_cloze'" class="real-grid">
           <article class="real-paper">
@@ -1300,7 +1311,7 @@ onMounted(async () => {
           </div>
           <p v-if="probe?.stem" lang="en">{{ probe.stem }}</p>
           <template v-if="probe?.stage==='offered'">
-            <p>选一处错题回看原文，再试答一次。首次提交的得分保持不变。</p>
+            <p>重答不影响首次得分。</p>
             <button type="button" class="lookup-word-button" :disabled="checking" @click="checkReading('start')">开始定位原文</button>
           </template>
           <template v-else-if="probe?.stage==='locate'">
@@ -1342,6 +1353,9 @@ onMounted(async () => {
               查询词汇
             </button>
           </div>
+          <p v-if="readingFeedback && readingMethod?.profile?.after">
+            <strong>{{ readingMethod.title }}</strong>　{{ readingMethod.profile.after }}
+          </p>
           <div
             v-for="row in attemptResult.questions"
             :key="row.q_no"
@@ -1352,7 +1366,11 @@ onMounted(async () => {
             <span>{{
               row.is_correct ? '正确' : `你的答案 ${row.user_answer} · 正确答案 ${row.answer}`
             }}</span>
-            <small class="result-explanation"><TeachingExplanation :text="row.explanation_zh" question="题干里的哪个限定词能排除干扰项？" /></small>
+            <small class="result-explanation">
+              <TeachingExplanation category="阅读" phase="after" :show-method="false"
+                :text="readingFeedback?.get(row.q_no)?.text ?? row.explanation_zh"
+                :question="readingFeedback?.get(row.q_no)?.question ?? '题干里的哪个限定词能排除干扰项？'" />
+            </small>
             <div
               v-if="
                 activeExamExercise.exercise_type === 'paragraph_matching' &&
@@ -1444,7 +1462,7 @@ onMounted(async () => {
             <h2>
               {{ activeType.title }} <small>{{ activeType.en }}</small>
             </h2>
-            <p>{{ lengthGuide }} · {{ difficultyCopy }}</p>
+            <p>{{ lengthGuide }}</p>
           </div>
           <div class="timer-preview"><span>全套限时</span><strong>40:00</strong></div>
         </header>
@@ -1560,7 +1578,6 @@ onMounted(async () => {
             ×
           </button>
         </header>
-        <p class="dialog-intro">输入单词查看释义和例句，或加入生词库。</p>
         <form class="word-search" @submit.prevent="lookupWord">
           <input
             v-model="wordQuery"
@@ -1772,19 +1789,10 @@ h1 {
   font-size: 12px;
   font-weight: 750;
 }
-.source-switch b,
-.source-switch small {
-  display: block;
-}
 .source-switch b {
   color: var(--cet-ink);
   font-size: 14px;
   font-weight: 620;
-}
-.source-switch small {
-  color: var(--cet-muted);
-  font-size: 12px;
-  margin-top: 2px;
 }
 .ai-archive label,.ai-archive select {width:100%;min-width:0;max-width:100%}
 .source-panel {
@@ -2377,7 +2385,8 @@ h1 {
 .result-row small {
   color: var(--cet-muted);
 }
-.result-row.wrong span {
+.result-explanation { overflow-wrap: anywhere; }
+.result-row.wrong > span {
   color: var(--cet-verdict-bad-fg);
 }
 .matching-evidence {
@@ -2738,12 +2747,6 @@ h1 {
   font: 22px/1 var(--cet-font);
   cursor: pointer;
 }
-.dialog-intro {
-  margin: 13px 0 0;
-  color: var(--cet-muted);
-  font-size: 12px;
-  line-height: 1.6;
-}
 .word-search {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -2938,20 +2941,6 @@ h1 {
 <style scoped src="./readingDesk.css"></style>
 <style scoped>
 .reading-page .sky { margin-bottom: 20px; }
-.reading-page .coach-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 16px;
-  border-radius: 10px;
-  padding: 9px 16px;
-  color: var(--cet-brand-fg);
-  background: var(--cet-brand);
-  font-size: 15px;
-  font-weight: 600;
-  text-decoration: none;
-}
-.reading-page .coach-link:hover { background: var(--cet-brand-deep); }
 #app .reading-page .sky h1 { font: 700 clamp(24px,3vw,36px)/1.3 var(--cet-serif); margin: 0; color: inherit; }
 .reading-page .config-card .section-heading > div > div { display: flex; align-items: center; gap: 12px; }
 .reading-page .reading-book-model { width: 78px; height: 72px; margin: -14px 0 -14px -10px; }

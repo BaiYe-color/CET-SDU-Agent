@@ -1,23 +1,26 @@
 <script setup lang="ts">
-import { trackLearning } from '@/utils/learningTrail'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import MethodWorkshop from '@/components/MethodWorkshop.vue'
 import TopNav from '@/components/TopNav.vue'
 import Icon from './SkillGlyph.vue'
 import { applyTeachingCatalog } from '@/composables/teaching'
-import { currentLevel } from '@/composables/vocabSession'
-import TeachingExplanation from '@/components/TeachingExplanation.vue'
-import { categories, download, parseMethod, request, setTeaching, type SkillMarket, type Course, type Job, type Method, type Skill } from './skillMarketData'
+import {
+  categories, download, methodDestination, parseMethod, request, setTeaching,
+  type Category, type Course, type Job, type Method, type Skill, type SkillMarket,
+} from './skillMarketData'
 
 const router = useRouter()
-const level = ref(currentLevel())
 const skills = ref<Skill[]>([])
 const jobs = ref<Job[]>([])
-const activeId = ref<string | null>(null)
 const installed = computed(() => skills.value.filter(s => s.installed))
-const active = computed(() => installed.value.find(s => s.id === activeId.value))
-const switching = ref(false)
+const activeByCategory = ref<Record<string, string>>({})
+const isActive = (s: Skill) => s.installed && activeByCategory.value[s.category] === s.id
+const enabled = computed(() => installed.value.filter(isActive))
+const categoryName = (category: Category) => category === '综合' ? '讲解风格' : category
+const installedGroups = computed(() => categories.map(category => ({
+  category,
+  methods: installed.value.filter(s => s.category === category),
+})).filter(group => group.methods.length))
 const loading = ref(true)
 const loadError = ref('')
 const error = ref('')
@@ -39,10 +42,29 @@ const groups = computed(() => ({
 }))
 const scoped = computed(() => groups.value[tab.value])
 const teacher = ref('')
-const opened = ref(0)
-function duration(seconds: number) {
-  return [Math.floor(seconds/3600), Math.floor(seconds/60)%60, seconds%60]
-    .slice(seconds>=3600?0:1).map(v=>String(v).padStart(2,'0')).join(':')
+function destinationName(s: Skill) {
+  const name = router.resolve(methodDestination(s)).name
+  return typeof name === 'string' ? name : categoryName(s.category)
+}
+function actionLabel(s: Skill) {
+  if (busy.value === 'apply:' + s.id) return isActive(s) ? '正在进入…' : '正在启用…'
+  if (isActive(s)) return '进入' + destinationName(s)
+  return s.installed ? '启用并进入' + destinationName(s) : '安装并启用'
+}
+function preview(s: Skill) {
+  if (s.profile?.when && s.profile.when !== s.summary) return { label: '适用', text: s.profile.when }
+  if (s.profile?.checks?.[0]) return { label: '判断', text: s.profile.checks[0] }
+}
+function matches(s: Skill, q: string) {
+  if (!q) return true
+  const profile = s.profile
+  const example = profile?.example
+  return [
+    s.title, s.summary, s.author, s.source, s.category, categoryName(s.category),
+    s.course?.teacher, s.course?.account, s.course?.video, s.course?.part, s.course?.basis,
+    profile?.principle, profile?.when, profile?.pitfall, profile?.before, profile?.after,
+    ...(profile?.checks || []), example?.source, example?.contrast, example?.revision, example?.why,
+  ].some(text => text && normalize(text).includes(q))
 }
 function normalize(s: string) {
   return s.toLowerCase().replace(/\s+/g,'').replace('刘晓燕','刘晓艳')
@@ -52,8 +74,7 @@ const visible = computed(() => {
   const q = normalize(query.value)
   return scoped.value.filter(s => (!teacher.value || s.course?.teacher===teacher.value) &&
     (!filter.value || s.category === filter.value) &&
-    [s.title,s.summary,s.author,s.source,s.category,s.course?.teacher,s.course?.account,s.course?.video,s.workshop?.fit,s.workshop?.example,...s.steps]
-      .some(v=>v && normalize(v).includes(q)))
+    matches(s, q)).map(s => ({ s, hint: preview(s) }))
 })
 function reset(value: typeof tabs[number] = '全部') {
   tab.value = value
@@ -79,7 +100,7 @@ const imported = ref<Method>()
 const visibility = { builtin: '内置', private: '私有', public: '公开' }
 const nameOf = (s: Skill) => s.author || (s.visibility === 'builtin' ? 'CET Agent' : s.mine ? '我' : '社区作者')
 const titles = { detail: '方法详情', history: '提取记录', import: '导入方法', publish: '发布设置', remove: '删除方法' }
-let timer = 0
+let refreshTimer = 0
 let noticeTimer = 0
 let revision = 0
 let disposed = false
@@ -95,14 +116,15 @@ function reason(e: unknown) {
 }
 async function refresh() {
   const current = ++revision
-  clearTimeout(timer)
+  clearTimeout(refreshTimer)
   try {
     const list = await request<SkillMarket>()
     if (disposed || current !== revision) return
     if (!Array.isArray(list?.skills) || !Array.isArray(list?.jobs)) throw new Error('暂时无法读取方法列表。')
     applyTeachingCatalog(list)
     skills.value = list.skills
-    activeId.value = list.active_id ?? null
+    const legacy = !list.active_by_category && installed.value.find(s => s.id === list.active_id)
+    activeByCategory.value = list.active_by_category ?? (legacy ? { [legacy.category]: legacy.id } : {})
     jobs.value = list.jobs
     if (loading.value && !activeJobs.value.length && jobs.value[0]?.status === 'failed') focusJob.value = jobs.value[0].id
     for (const job of list.jobs) if (job.status === 'done') drafts.delete(job.id)
@@ -110,14 +132,11 @@ async function refresh() {
   } catch (e) {
     if (current === revision) {
       loadError.value = reason(e)
-      activeId.value = null
-      skills.value = []
-      jobs.value = []
     }
   } finally {
     if (current === revision && !disposed) {
       loading.value = false
-      if (activeJobs.value.length || loadError.value) timer = window.setTimeout(refresh, loadError.value ? 6000 : 1800)
+      if (activeJobs.value.length || loadError.value) refreshTimer = window.setTimeout(refresh, loadError.value ? 6000 : 1800)
     }
   }
 }
@@ -134,14 +153,14 @@ onUnmounted(() => {
   window.removeEventListener('cet-teaching-changed', syncTeaching)
   disposed = true
   revision++
-  clearTimeout(timer)
+  clearTimeout(refreshTimer)
   clearTimeout(noticeTimer)
   drafts.clear()
 })
 async function act(key: string, work: () => Promise<void>) {
   if (busy.value) return
   busy.value = key
-  error.value = ''
+  error.value = message.value = ''
   try {
     await work()
   } catch (e) {
@@ -151,8 +170,7 @@ async function act(key: string, work: () => Promise<void>) {
   }
 }
 function show(view: typeof mode.value, id = '') {
-  error.value = ''
-  opened.value++
+  error.value = message.value = ''
   if (id) selectedId.value = id
   if (view === 'publish') {
     author.value = selected.value?.author || ''
@@ -160,7 +178,7 @@ function show(view: typeof mode.value, id = '') {
   }
   if (view === 'import') imported.value = undefined
   mode.value = view
-  modal.value?.showModal()
+  if (!modal.value?.open) modal.value?.showModal()
   if (modal.value) modal.value.scrollTop = 0
 }
 function close() {
@@ -199,43 +217,69 @@ async function refreshTeaching() {
   await refresh()
   window.dispatchEvent(new Event('cet-teaching-changed'))
 }
-function chooseTeaching(id: string | null) {
-  if (id === activeId.value || loadError.value || (id && !installed.value.some(s => s.id === id))) return
-  act('teaching', async () => {
-    switching.value = true
-    message.value = ''
-    try {
-      const updated = await setTeaching(id)
-      await refreshTeaching()
-      if (loadError.value) return
-      if (updated.active_id !== id || (active.value?.id ?? null) !== id) {
-        throw new Error('当前讲解方式已变更，请重新选择。')
-      }
-      notify(id ? '已切换全局讲解方式' : '已恢复默认讲解')
-    } catch (e) {
-      await refresh()
-      throw e
-    } finally {
-      switching.value = false
+async function changeTeaching(id: string | null, category?: Category) {
+  try {
+    await setTeaching(id, category)
+  } finally {
+    await refreshTeaching()
+  }
+  if (disposed) return
+  if (loadError.value) throw new Error('未能确认启用状态，请重新加载方法列表。')
+  const current = category ? activeByCategory.value[category] ?? null : null
+  if (category ? current !== id : enabled.value.length > 0) {
+    throw new Error('启用状态已变化，请核对当前方法后重试。')
+  }
+}
+function applyMethod(s: Skill, enter = true) {
+  if (loadError.value) return
+  const fromDetail = modal.value?.open && mode.value === 'detail'
+  act('apply:' + s.id, async () => {
+    if (!s.installed) {
+      await request('/' + encodeURIComponent(s.id) + '/install', { installed: true })
     }
+    if (!isActive(s)) {
+      try {
+        await changeTeaching(s.id, s.category)
+      } catch (e) {
+        if (!s.installed && installed.value.some(item => item.id === s.id)) {
+          throw new Error('方法已安装，暂未确认启用。' + reason(e))
+        }
+        throw e
+      }
+    }
+    if (disposed) return
+    const confirmed = enabled.value.find(item => item.id === s.id)
+    if (!confirmed) throw new Error('方法未启用，请刷新后重试。')
+    const stillOpen = modal.value?.open && mode.value === 'detail' && selectedId.value === s.id
+    if (enter && (fromDetail ? stillOpen : !modal.value?.open)) {
+      await router.push(methodDestination(confirmed))
+    } else {
+      notify('已启用「' + confirmed.title + '」')
+    }
+  })
+}
+function restore(category?: Category) {
+  if (loadError.value) return
+  act('restore', async () => {
+    await changeTeaching(null, category)
+    notify(category ? '已停用' + categoryName(category) : '已全部恢复默认')
   })
 }
 function switchTeaching(event: Event) {
   const input = event.target as HTMLSelectElement
-  const next = input.value || null
-  input.value = active.value?.id ?? ''
-  chooseTeaching(next)
+  const method = installed.value.find(s => s.id === input.value)
+  input.value = ''
+  if (method && !isActive(method)) applyMethod(method, false)
 }
-function change(s: Skill, action: 'install' | 'publish' | 'remove') {
-  if (action !== 'install' && !s.mine) return
+function change(s: Skill, action: 'uninstall' | 'publish' | 'remove') {
+  if (action !== 'uninstall' && !s.mine) return
   const publishing = s.visibility !== 'public'
   if (action === 'publish' && publishing && (!author.value.trim() || !rights.value)) return
   act(s.id, async () => {
     const path = '/' + encodeURIComponent(s.id)
-    if (action === 'install') {
-      await request(path + '/install', { installed: !s.installed })
-      if (!s.installed) trackLearning('skills', 'mark', level.value, { mode: 'install' })
-      notify(s.installed ? '已卸载方法' : '已安装，点击「去带练」开始练习')
+    if (action === 'uninstall') {
+      await request(path + '/install', { installed: false })
+      notify('已卸载「' + s.title + '」')
     } else if (action === 'publish') {
       await request(path + '/publish', { public: publishing, author: publishing ? author.value.trim() : s.author })
       show('detail')
@@ -247,12 +291,6 @@ function change(s: Skill, action: 'install' | 'publish' | 'remove') {
     }
     await refreshTeaching()
   })
-}
-function practice(s: Skill) {
-  if (!busy.value && installed.value.some(item => item.id === s.id)) {
-    trackLearning('skills', 'start', level.value, { mode: 'guided' })
-    router.push({ path: '/', query: { skill: s.id } })
-  }
 }
 async function readFile(event: Event) {
   const input = event.target as HTMLInputElement
@@ -272,47 +310,50 @@ function saveImport() {
     reset('我的')
     await refresh()
     show('detail', item.id)
-    notify('已导入「我的」，仅自己可见')
+    notify('已导入「我的」')
   })
 }
 </script>
 
 <template>
   <div class="skill-market">
-    <TopNav active="skills" @level-change="level = $event" />
+    <TopNav active="skills" />
     <main class="market-page">
       <header class="market-head">
-        <div class="brand-line"><h1>方法市场</h1><span>方法即插件</span></div>
+        <div class="brand-line"><h1>方法市场</h1></div>
         <div class="actions">
           <button class="ghost" @click="show('history')"><Icon name="history" />提取记录<b v-if="activeJobs.length">{{ activeJobs.length }}</b></button>
           <button class="outline" @click="show('import')"><Icon name="upload" />导入 JSON</button>
         </div>
       </header>
 
-      <section class="teaching-bar" :class="{ enabled: active }" aria-labelledby="teaching-label" :aria-busy="switching">
-        <div class="teaching-icon"><Icon :name="active?.id.startsWith('style-') ? active.id : active?.category || 'teaching'"/></div>
+      <section class="teaching-bar" :class="{ enabled: enabled.length }" aria-labelledby="teaching-label">
+        <div class="teaching-icon"><Icon name="teaching"/></div>
         <div class="teaching-current">
-          <div class="teaching-name">
-            <h2 id="teaching-label">全局讲解</h2>
-            <strong role="status">{{ loading ? '正在加载…' : loadError ? '暂时无法同步' : switching ? '切换中…' : active?.title || '默认讲解' }}</strong>
-          </div>
-          <p v-if="!active">{{ installed.length ? '切换后，各科讲解会跟着变。' : '先安装一个方法，再选择「设为全局讲解」。' }}</p>
-          <details v-else class="try-method">
-            <summary>试讲 · fewer errors 和 a drop in mistakes</summary>
-            <TeachingExplanation preview text="两处都表示错误变少。errors 和 mistakes 表达同一个意思，fewer 对应 a drop in。找证据时，名词和数量变化的方向都要对上。" question="errors 和 mistakes 都表示错误。哪两处词能证明数量变化的方向也相同？"/>
-          </details>
+          <h2 id="teaching-label">当前方法</h2>
+          <p role="status" v-if="loading || loadError">{{ loading ? '正在加载…' : '暂时无法同步启用状态' }}</p>
+          <p v-else-if="!enabled.length">默认讲解</p>
         </div>
         <div class="teaching-controls">
           <label class="switcher" :class="{ unavailable: !installed.length || loading || loadError }">
             <Icon name="switch"/>
-            {{ installed.length ? '切换方法' : '暂无已安装方法' }}
-            <select aria-label="切换全局讲解方式" :value="active?.id || ''" :disabled="!!busy || loading || !!loadError || !installed.length" @change="switchTeaching">
-              <option value="">默认讲解</option>
-              <option v-for="s in installed" :key="s.id" :value="s.id">{{ s.title }} · {{ s.category }} · {{ nameOf(s) }}</option>
+            {{ installed.length ? '切换已安装方法' : '暂无已安装方法' }}
+            <select aria-label="切换已安装方法" :disabled="!!busy || loading || !!loadError || !installed.length" @change="switchTeaching">
+              <option value="" disabled selected>选择已安装方法</option>
+              <optgroup v-for="group in installedGroups" :key="group.category" :label="categoryName(group.category)">
+                <option v-for="s in group.methods" :key="s.id" :value="s.id" :disabled="isActive(s)">{{ s.title }} · {{ nameOf(s) }}{{ isActive(s) ? ' · 已启用' : '' }}</option>
+              </optgroup>
             </select>
           </label>
-          <button class="reset-teaching" :disabled="!active || !!busy" @click="chooseTeaching(null)"><Icon name="restore"/>恢复默认</button>
+          <button class="reset-teaching" :disabled="!enabled.length || !!busy || !!loadError" @click="restore()"><Icon name="restore"/>全部恢复默认</button>
         </div>
+        <ul v-if="enabled.length" class="enabled-methods" aria-label="已启用的方法">
+          <li v-for="s in enabled" :key="s.id">
+            <strong>{{ categoryName(s.category) }}</strong>
+            <button class="enabled-title" :title="s.title" @click="show('detail',s.id)">{{ s.title }}</button>
+            <button class="disable" :aria-label="'停用' + s.title" :disabled="!!busy || !!loadError" @click="restore(s.category)">停用</button>
+          </li>
+        </ul>
       </section>
 
       <form class="studio" @submit.prevent="extract">
@@ -338,21 +379,20 @@ function saveImport() {
           <path d="m260 18 15 7v16l-15 7-15-7V25Z" fill="#749ff1"/><path d="m260 18 15 7-15 8-15-8Z" fill="#cdeaff"/>
         </svg>
         <div class="studio-body">
-          <h2>从 B 站课程提取方法</h2>
-          <p>把好课整理成可带练的步骤，后台提取，默认仅自己可见。</p>
+          <h2>提取方法</h2>
           <div class="source-row">
-            <label class="entry"><Icon name="link"/><input v-model="course.url" :disabled="busy==='extract'" aria-label="B 站链接或 BV 号" placeholder="粘贴 B 站视频链接或 BV 号" /></label>
-            <button class="primary" :disabled="!!busy"><Icon name="spark"/>{{ busy==='extract'?'提交中':'一键提取' }}</button>
+            <label class="entry"><Icon name="link"/><input v-model="course.url" maxlength="2048" :disabled="busy==='extract'" aria-label="B 站链接或 BV 号" placeholder="B 站视频链接或 BV 号" /></label>
+            <button class="primary" :disabled="!!busy"><Icon name="spark"/>{{ busy==='extract'?'提交中':'提取' }}</button>
           </div>
           <button type="button" class="extras" :aria-expanded="expanded" @click="expanded=!expanded">
-            <Icon name="notes"/>{{ expanded ? '收起设置' : course.notes.trim() ? '已添加笔记 / 字幕' : '粘贴笔记或字幕' }}<span v-if="!expanded">· {{ course.category }} · 设置名称</span>
+            <Icon name="notes"/>{{ expanded ? '收起设置' : course.notes.trim() ? '已添加笔记 / 字幕' : '笔记 / 字幕与设置' }}
             <Icon name="back"/>
           </button>
         </div>
         <fieldset v-if="expanded" :disabled="busy==='extract'" class="extra-fields">
-          <label>方法名称<input v-model="course.title" placeholder="留空自动命名" /></label>
-          <label>分类<select v-model="course.category"><option v-for="c in categories" :key="c">{{ c }}</option></select></label>
-            <label>课程笔记或字幕<textarea ref="notes" v-model="course.notes" maxlength="30000" rows="5" placeholder="也可单独粘贴笔记或字幕，无需填写链接。请勿粘贴个人隐私信息。" /></label>
+          <label>方法名称（选填）<input v-model="course.title" maxlength="60" /></label>
+          <label>分类<select v-model="course.category"><option v-for="c in categories" :key="c" :value="c">{{ categoryName(c) }}</option></select></label>
+          <label>课程笔记或字幕<textarea ref="notes" v-model="course.notes" maxlength="30000" rows="5" placeholder="请勿粘贴个人隐私信息。" /></label>
           <button class="primary" :disabled="!!busy">{{ busy==='extract'?'提交中':'开始提取' }}</button>
         </fieldset>
       </form>
@@ -363,7 +403,7 @@ function saveImport() {
         <span>{{ recent.message }}</span>
         <button v-if="recent.status==='failed'" class="soft" @click="retry(recent)">补充笔记重试</button>
         <button v-else-if="recent.skill_id && skills.some(s=>s.id===recent?.skill_id)" class="soft" @click="show('detail',recent.skill_id)">查看方法</button>
-        <button v-else-if="pending(recent)" class="ghost" @click="show('history')">查看进度</button>
+        <button v-else-if="pending(recent)" class="ghost" @click="show('history')">查看提取记录</button>
         <button v-if="!pending(recent)" aria-label="收起提取结果" @click="focusJob=''"><Icon name="close"/></button>
       </div>
       <div v-if="loadError" class="activity warning" role="alert"><span>{{ loadError }}</span><button @click="refresh">重新加载</button></div>
@@ -371,13 +411,13 @@ function saveImport() {
         <div class="tabs">
           <button v-for="item in tabs" :key="item" :aria-pressed="tab===item" @click="reset(item)">{{ item }}<small v-if="item!=='Top 10'">{{ groups[item].length }}</small></button>
         </div>
-        <label class="entry"><Icon name="search"/><input v-model="query" type="search" placeholder="搜老师、课程、方法或 BV 号" aria-label="搜索方法、作者或步骤"/></label>
+        <label class="entry"><Icon name="search"/><input v-model="query" type="search" placeholder="搜老师、课程、方法或 BV 号" aria-label="搜索方法、作者、判别要点或纠错示例"/></label>
       </section>
       <div v-if="tab==='Top 10' && ranking.length" class="rank-note">
-        {{ ranking[0].course!.date }} · 从收录的 {{ creators.length }} 位 UP 主中，每人取播放量最高的一门课，按投稿总播放量排序。
+        {{ ranking[0].course!.date }} · 收录 {{ creators.length }} 位 UP 主 · 各取播放量最高的课程排名
       </div>
       <div class="categories" role="group" aria-label="按分类筛选">
-        <button v-for="c in ['',...categories]" :key="c" :aria-pressed="filter===c" @click="filter=c">{{ c || '全部分类' }}</button>
+        <button v-for="c in ['',...categories]" :key="c" :aria-pressed="filter===c" @click="filter=c">{{ c === '综合' ? '讲解风格' : c || '全部分类' }}</button>
         <select v-if="tab!=='Top 10' && scoped.some(s=>s.course)" class="teachers" aria-label="选择授课老师" v-model="teacher">
           <option value="">全部老师</option>
           <option v-for="name in creators.filter(n=>scoped.some(s=>s.course?.teacher===n))" :key="name">{{ name }}</option>
@@ -385,36 +425,36 @@ function saveImport() {
       </div>
       <div v-if="loading" class="empty" role="status"><i class="spinner"/>正在加载方法…</div>
       <div v-else-if="visible.length" class="market-grid">
-        <article v-for="s in visible" :key="s.id" class="plugin" :class="{'course-card':s.course}">
+        <article v-for="{ s, hint } in visible" :key="s.id" class="plugin" :class="{'course-card':s.course}">
           <div v-if="s.course" class="course-label">
             <strong v-if="tab==='Top 10'">{{ String(ranking.indexOf(s)+1).padStart(2,'0') }}</strong>
             <span>{{ s.course.teacher }}</span>
             <small v-if="tab==='Top 10'">{{ s.course.views.toLocaleString('zh-CN') }} 播放</small>
-            <small v-else>原课 {{ duration(s.course.seconds) }}</small>
           </div>
           <div class="identity">
             <Icon :name="s.id.startsWith('style-') ? s.id : s.category"/>
             <div>
               <h2><button class="open" @click="show('detail',s.id)">{{ s.title }}</button></h2>
-              <div v-if="s.course" class="byline"><span>{{ s.category }}</span><span>带练 {{s.course.minutes}} 分钟</span><small>自主练习</small></div>
-              <div v-else class="byline"><span>{{ s.category }}</span><span>{{ nameOf(s) }}</span><small>{{ visibility[s.visibility] }}</small></div>
+              <div class="byline">
+                <span>{{ categoryName(s.category) }}</span><span>{{ nameOf(s) }}</span>
+                <small v-if="isActive(s)" class="live-tag"><Icon name="check"/>已启用</small>
+                <small v-else>{{ s.installed ? '已安装' : visibility[s.visibility] }}</small>
+              </div>
             </div>
           </div>
           <p>{{ s.summary }}</p>
-          <footer :class="{ installed: s.installed }">
-            <span><Icon name="steps"/>{{ s.workshop?'示范 + 3 题':s.steps.length+' 步' }}</span>
-            <button v-if="s.workshop&&!s.installed" class="trial" @click="show('detail',s.id)">开始练习</button>
-            <span v-else-if="!s.installed"><Icon name="download"/>{{ s.installs.toLocaleString() }} 安装</span>
-            <span v-else-if="active?.id===s.id" class="live-tag"><Icon name="check"/>全局生效中</span>
-            <button v-else class="activate" :disabled="!!busy || !!loadError" @click="chooseTeaching(s.id)">设为全局讲解</button>
-            <button v-if="s.installed" class="soft" :disabled="!!busy" @click="practice(s)">去带练<Icon name="arrow"/></button>
-            <button v-else class="install" :disabled="!!busy" @click="change(s,'install')"><Icon name="plus"/>{{ busy===s.id?'安装中':'安装' }}</button>
+          <div v-if="hint" class="method-preview">
+            <strong>{{ hint.label }}</strong><span>{{ hint.text }}</span>
+          </div>
+          <footer>
+            <button class="outline" :aria-label="'查看方法详情 · ' + s.title" @click="show('detail',s.id)">方法详情</button>
+            <button class="market-apply" :disabled="!!busy || !!loadError" @click="applyMethod(s)">{{ actionLabel(s) }}<Icon name="arrow"/></button>
           </footer>
         </article>
       </div>
       <div v-else-if="!loadError" class="empty">
         <Icon name="search"/>
-        <h2>{{ query || filter ? '没有匹配的方法' : tab==='已安装'?'还没有安装方法':tab==='我的'?'还没有自己的方法':'暂时没有方法' }}</h2>
+        <h2>{{ query || filter || teacher ? '没有匹配的方法' : tab==='已安装'?'还没有安装方法':tab==='我的'?'还没有自己的方法':'暂时没有方法' }}</h2>
         <button v-if="query || filter || teacher" class="soft" @click="reset(tab)">清除搜索和分类</button>
         <button v-else-if="tab==='已安装'" class="soft" @click="reset()">浏览全部方法</button>
         <button v-else class="soft" @click="show('import')">导入方法</button>
@@ -424,15 +464,17 @@ function saveImport() {
       </div>
     </main>
 
-    <dialog ref="modal" aria-labelledby="market-dialog" :class="{wide:selected?.workshop&&mode==='detail'}" @close="selectedId=''" @cancel="error=''" @click.self="close">
+    <dialog ref="modal" aria-labelledby="market-dialog" :class="{wide:mode==='detail'}" @close="selectedId=''" @cancel="error=''" @click.self="close">
       <div class="dialog-inner">
         <header>
           <button v-if="mode==='publish'||mode==='remove'" aria-label="返回详情" @click="show('detail')"><Icon name="back"/></button>
           <h2 id="market-dialog">{{ titles[mode] }}</h2>
           <button aria-label="关闭" @click="close"><Icon name="close"/></button>
+          <p v-if="error || loadError" class="warning" role="alert">{{ error || loadError }}</p>
+          <p v-else-if="message" role="status">{{ message }}</p>
         </header>
         <template v-if="mode==='history'">
-          <p v-if="!jobs.length">暂无提取记录。粘贴课程链接或笔记后，可在这里查看进度。</p>
+          <p v-if="!jobs.length">暂无提取记录。</p>
           <div v-for="job in jobs" :key="job.id" class="job">
             <strong><i v-if="pending(job)" class="spinner"/>{{ jobText[job.status] }} · {{ skills.find(s=>s.id===job.skill_id)?.title || drafts.get(job.id)?.title || job.id.slice(-8) }}</strong>
             <p>{{ job.message }}</p>
@@ -441,46 +483,68 @@ function saveImport() {
           </div>
         </template>
         <template v-else-if="mode==='import'">
-          <p>选择方法市场导出的 JSON 文件。导入后保存在「我的」，默认仅自己可见。</p>
           <label class="file">选择 JSON 文件<input type="file" accept=".json,application/json" :disabled="!!busy" @change="readFile"/></label>
           <template v-if="imported">
-            <h3>{{ imported.title }} · {{ imported.category }}</h3>
-            <p>{{ imported.author }} · {{ imported.version }} · {{ imported.source }}</p>
+            <h3>{{ imported.title }} · {{ categoryName(imported.category) }}</h3>
+            <p>{{ [imported.author, imported.version, imported.source].filter(Boolean).join(' · ') }}</p>
             <p>{{ imported.summary }}</p>
-            <ol><li v-for="(step,i) in imported.steps" :key="i">{{ step }}</li></ol>
-            <p v-if="imported.workshop">含完整示范和三轮练习</p>
+            <p class="origin">私有 · 仅自己可见</p>
             <button class="primary" :disabled="!!busy" @click="saveImport">确认导入</button>
           </template>
         </template>
         <template v-else-if="selected">
           <div class="identity">
             <Icon :name="selected.id.startsWith('style-') ? selected.id : selected.category"/>
-            <div><h3>{{ selected.title }}</h3><p>{{ selected.category }} · {{ nameOf(selected) }} · {{ selected.version }} · {{ visibility[selected.visibility] }}</p></div>
+            <div><h3>{{ selected.title }}</h3><p>{{ categoryName(selected.category) }} · {{ nameOf(selected) }} · {{ selected.version }} · {{ visibility[selected.visibility] }}</p></div>
           </div>
           <template v-if="mode==='remove'">
             <p>确定删除这个方法吗？删除后无法恢复。</p>
             <button class="danger" :disabled="!!busy" @click="change(selected,'remove')">确认删除</button>
           </template>
           <template v-else>
-            <p>{{ selected.summary }}</p>
-            <MethodWorkshop v-if="selected.workshop && mode==='detail'" :key="level+':'+opened" :level="level" :lesson="selected.workshop" :method-id="selected.id"/>
+            <p v-if="selected.summary !== selected.profile?.principle">{{ selected.summary }}</p>
+            <template v-if="selected.profile">
+              <section class="method-section">
+                <h4>方法原理</h4>
+                <p>{{ selected.profile.principle }}</p>
+                <p v-if="selected.profile.when !== selected.profile.principle"><strong>适用时机</strong>{{ selected.profile.when }}</p>
+              </section>
+              <section class="method-section">
+                <h4>{{ selected.category === '综合' ? '讲解风格' : destinationName(selected) }} · 提示与反馈</h4>
+                <dl class="method-pairs">
+                  <dt>作答前提示</dt><dd>{{ selected.profile.before }}</dd>
+                  <dt>作答后核验</dt><dd>{{ selected.profile.after }}</dd>
+                </dl>
+              </section>
+              <section class="method-section">
+                <h4>判别要点</h4>
+                <ul class="method-checks">
+                  <li v-for="(check,i) in selected.profile.checks" :key="i">{{ check }}</li>
+                </ul>
+                <p v-if="selected.profile.pitfall" class="pitfall"><strong>易错边界</strong>{{ selected.profile.pitfall }}</p>
+              </section>
+              <section v-if="selected.profile.example?.source" class="method-section">
+                <h4>纠错示例</h4>
+                <dl class="method-pairs">
+                  <dt>原始材料</dt><dd>{{ selected.profile.example.source }}</dd>
+                  <dt class="contrast">典型误判</dt><dd>{{ selected.profile.example.contrast }}</dd>
+                  <dt class="revision">改正</dt><dd>{{ selected.profile.example.revision }}</dd>
+                  <dt>原因</dt><dd>{{ selected.profile.example.why }}</dd>
+                </dl>
+              </section>
+            </template>
             <div v-if="selected.course" class="lesson-source">
-              <div><strong>{{ selected.course.teacher }}</strong><span>UP 主 · {{ selected.course.account }}</span></div>
-              <span>{{selected.course.video}}</span>
-              <span>参考范围　{{selected.course.basis}} · {{duration(selected.course.seconds)}}</span>
-              <span>练习与讲解由 CET Agent 编写</span>
-              <a class="art-link" :href="selected.source" target="_blank" rel="noopener noreferrer">看 B 站原课</a>
+              <div><strong>课程参考 · {{ selected.course.teacher }}</strong><span>UP 主 · {{ selected.course.account }}</span></div>
+              <span>{{ [selected.course.video, selected.course.part].filter(Boolean).join(' · ') }}</span>
+              <span v-if="selected.course.basis">参考范围　{{ selected.course.basis }}</span>
+              <a v-if="selected.source" class="art-link" :href="selected.source" target="_blank" rel="noopener noreferrer">查看 B 站原课</a>
             </div>
-            <details class="method-steps" :open="!selected.workshop">
-              <summary>带练步骤</summary>
-              <ol><li v-for="(step,i) in selected.steps" :key="i">{{ step }}</li></ol>
-            </details>
             <p v-if="selected.source && !selected.course" class="origin">来源 · {{ selected.source }}</p>
             <p v-if="selected.visibility==='public'" class="origin">开放许可 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></p>
             <template v-if="mode==='publish'">
               <template v-if="selected.visibility!=='public'">
-                <p>请核对以上内容及来源。公开分享方法、署名和已导入的配套练习。请先检查内容和来源。</p>
-                <label>公开署名<input v-model="author" placeholder="请输入署名"/></label>
+                <p>发布后，方法内容、来源、署名和导入的附带材料都将公开。请核对后再发布。</p>
+                <label>公开署名<input v-model="author" maxlength="48"/></label>
                 <label class="consent"><input v-model="rights" type="checkbox"/><span>我确认这是我的原创方法或我有权发布，内容不含课程原文，并同意按 <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> 许可他人署名使用和改编。</span></label>
                 <button class="primary" :disabled="!!busy||!rights||!author.trim()" @click="change(selected,'publish')">确认公开发布</button>
               </template>
@@ -490,11 +554,8 @@ function saveImport() {
               </template>
             </template>
             <template v-else>
-              <div class="actions">
-                <span v-if="active?.id===selected.id" class="live-tag"><Icon name="check"/>全局生效中</span>
-                <button v-else-if="selected.installed" class="soft" :disabled="!!busy || !!loadError" @click="chooseTeaching(selected.id)">设为全局讲解</button>
-                <button v-if="selected.installed" class="primary" :disabled="!!busy" @click="practice(selected)">去带练<Icon name="arrow"/></button>
-                <button :class="selected.installed?'outline':'primary'" :disabled="!!busy" @click="change(selected,'install')">{{ selected.installed?'卸载':'安装方法' }}</button>
+              <div v-if="selected.installed || selected.mine" class="actions">
+                <button v-if="selected.installed" class="outline" :disabled="!!busy || !!loadError" @click="change(selected,'uninstall')">卸载</button>
                 <button v-if="selected.mine" class="outline" :disabled="!!busy" @click="show('publish')"><Icon :name="selected.visibility==='public'?'lock':'share'"/>{{ selected.visibility==='public'?'转为私有':'发布到市场' }}</button>
               </div>
               <footer class="actions">
@@ -502,12 +563,15 @@ function saveImport() {
                 <button class="ghost" @click="download(selected,true)"><Icon name="download"/>SKILL.md</button>
                 <button v-if="selected.mine" class="remove" :disabled="!!busy" @click="show('remove')">删除</button>
               </footer>
+              <div class="apply-bar">
+                <span v-if="isActive(selected)" class="live-tag"><Icon name="check"/>已启用</span>
+                <button v-if="isActive(selected)" class="outline" :disabled="!!busy || !!loadError" @click="restore(selected.category)">停用</button>
+                <button class="market-apply" :disabled="!!busy || !!loadError" @click="applyMethod(selected)">{{ actionLabel(selected) }}<Icon name="arrow"/></button>
+              </div>
             </template>
           </template>
         </template>
         <p v-else>此方法暂不可用，请刷新市场后重试。</p>
-        <p v-if="error || loadError" class="warning" role="alert">{{ error || loadError }}</p>
-        <p v-else-if="message" role="status">{{ message }}</p>
       </div>
     </dialog>
   </div>

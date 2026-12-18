@@ -19,11 +19,8 @@ const router = createRouter({
     },
     {
       path: '/reading/coach',
-      redirect: to => ({ path: '/coach', query: to.query, hash: to.hash })
-    },
-    {
-      path: '/coach',
-      name: '真题带练',
+      alias: '/coach',
+      name: '阅读指导',
       component: () => import('../views/ReadingCoach.vue')
     },
     {
@@ -70,7 +67,7 @@ const router = createRouter({
     },
     {
       path: '/reading',
-      name: '阅读',
+      name: '阅读题库',
       component: () => import('../views/ReadingView.vue')
     },
     {

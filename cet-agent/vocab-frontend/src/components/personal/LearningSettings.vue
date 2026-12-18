@@ -35,7 +35,7 @@ function save(){
       interests: fields.interests.trim()
     }, envelope.version)
     window.dispatchEvent(new CustomEvent('cet-learning-settings', {detail:{ tracking:saved.settings.tracking }}))
-    emit('changed','目标与偏好已保存。浏览级别没有改变。',fields.daily_minutes !== initial.daily_minutes)
+    emit('changed','目标与偏好已保存。',fields.daily_minutes !== initial.daily_minutes)
   })
 }
 function dismiss(id: string){
@@ -78,7 +78,7 @@ function erase(){
           <p class="lr-note">包括练习断点、提示使用和推荐反馈。关闭后，原有作答和评分仍由各模块保存。</p>
           <label class="lr-check"><input type="checkbox" v-model="form.ai_memory">允许 AI 在首页学习问答、普通辅导和学习计划中使用学习摘要</label>
           <p v-if="form.ai_memory && !form.personalized" class="lr-note">已关闭个性化推荐，当前不会向 AI 补充学习摘要。</p>
-          <p class="lr-note">此设置对本机所有级别生效。开启个性化并授权后，模型可接收结构化目标、近期练习摘要和分项表现，不含答题原文、录音和兴趣。带练与评分不使用这份摘要。关闭后，首页仍可在本地查询学习记录。</p>
+          <p class="lr-note">授权后，模型可接收各级别的目标、近期练习摘要和分项表现。摘要不含答题原文、录音和兴趣。</p>
         </div>
         <button type="submit" class="lr-main" :disabled="!dirty">{{ pending ? '正在处理…' : '保存设置' }}</button>
       </fieldset>

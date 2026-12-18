@@ -6,11 +6,13 @@ import re
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 from backend.db.models import ListeningAttempt, ListeningEvidence
 from backend.db.session import get_session
 from backend.api.listening_practice import material
+from backend.api.pronunciation import owner
 from backend.listening.coach import public_attempt
 from backend.listening.evidence import sentences, existing_evidence, locate_with_model, utf16_offset
 
@@ -41,8 +43,16 @@ def clip_for(passage, sentence, source):
         return None
     return {"index": item["index"], "url": f"/api/listening/audio/{passage.id}/segment/{item['index']}"}
 
+def review_guidance(user: str) -> str:
+    from backend.api.skills import lesson_for, lesson_prompt
+
+    method = lesson_for(user, "听力")
+    return lesson_prompt(method, phase="after") if method else ""
+
+
 @router.post("/{attempt_id}/questions/{q_no}/evidence")
-async def locate(attempt_id: str, q_no: int, session: AsyncSession = Depends(get_session)):
+async def locate(attempt_id: str, q_no: int, session: AsyncSession = Depends(get_session),
+                 user: str = Depends(owner)):
     attempt = await session.get(ListeningAttempt, attempt_id)
     if attempt is None:
         raise HTTPException(404, "作答记录不存在")
@@ -61,7 +71,12 @@ async def locate(attempt_id: str, q_no: int, session: AsyncSession = Depends(get
         raise HTTPException(422, "原文为空，暂时无法定位")
     context = {"q_no": q_no, "stem": question.stem, "options": json.loads(question.options_json),
                "correct_answer": graded["answer"], "user_answer": graded["user_answer"]}
-    fingerprint = json.dumps([attempt.source, passage.id, passage.transcript, context], sort_keys=True, ensure_ascii=False)
+    items = [attempt.source, passage.id, passage.transcript, context]
+    guidance = await run_in_threadpool(review_guidance, user)
+    if guidance:
+        context["review_guidance"] = guidance
+        items.append(user)
+    fingerprint = json.dumps(items, sort_keys=True, ensure_ascii=False)
     key = hashlib.sha256(fingerprint.encode()).hexdigest()
     cached = await session.get(ListeningEvidence, key)
     if cached:

@@ -1,3 +1,4 @@
+import type { RetrievalSource } from '@/utils/retrieval'
 export type ExamLevel = 'cet4' | 'cet6'
 export type ExamPhase = 'ready' | 'writing' | 'listening' | 'transition' | 'reading' | 'completed'
 
@@ -61,6 +62,7 @@ export interface ListeningScheduleItem {
 }
 
 export interface TimedExam {
+  references?: RetrievalSource[]
   id: string
   level: ExamLevel
   status: 'preparing' | 'ready' | 'running' | 'completed' | 'failed'

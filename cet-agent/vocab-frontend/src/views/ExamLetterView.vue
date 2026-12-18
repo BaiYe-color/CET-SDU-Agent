@@ -161,20 +161,6 @@ const grammar = computed(() => {
   return [...groups.values()].sort((a, b) => b.count - a.count).slice(0, 4)
 })
 
-function provenance(item: { count: number; local: number }) {
-  return [
-    item.count > item.local && `作文记录 ${item.count - item.local} 次`,
-    item.local && `本机自写 ${item.local} 次`
-  ].filter(Boolean).join(' · ')
-}
-
-const wordEmpty = computed(() => summary.value
-  ? '暂无带遗忘记录的单词。完成词汇复习后，可以再来看看。'
-  : '词汇记录暂时无法读取，暂不判断薄弱词。')
-const grammarEmpty = computed(() => !summary.value || localError.value
-  ? '可用记录中没有语法问题，部分来源暂时无法读取。'
-  : '还没有记录到语法问题。作文批改和模板练习中的自写语料都可以为这里提供例句。')
-
 function generate() {
   load()
   date.value = new Date()
@@ -229,14 +215,12 @@ const copyText = computed(() => [
   ...letter.value,
   closing.value,
   'CET Agent',
-  '考前再看一眼',
-  words.value.length ? words.value.map(w =>
+  ...(words.value.length ? ['考前再看一眼', words.value.map(w =>
     `${w.word} ${w.meaning || ''} · 复习 ${w.reviews} 次 · 遗忘率 ${percent.format(w.forget_rate)}`
-  ).join('\n') : wordEmpty.value,
-  '语法回顾',
-  grammar.value.length ? grammar.value.map(g => [
-    `${g.category} · ${g.count === 1 ? '单次' : '反复'} · ${provenance(g)}`, g.example, g.advice
-  ].filter(Boolean).join('\n')).join('\n\n') : grammarEmpty.value,
+  ).join('\n')] : []),
+  ...(grammar.value.length ? ['语法回顾', grammar.value.map(g => [
+    `${g.category} · ${g.count} 次`, g.example, g.advice
+  ].filter(Boolean).join('\n')).join('\n\n')] : []),
   ...timing.value,
   `考前复习建议 · 共 ${total.value} 分钟\n${timeList.value}。`,
   `${exam.value}正式考试时长 ${duration.value} 分钟 · 考试安排 ${source}`
@@ -288,7 +272,6 @@ async function copyLetter() {
       <span>
         {{ !summary ? '暂时无法读取词汇和作文记录。' : '' }}
         {{ localError ? '本机自写记录读取失败。' : '' }}
-        寄语仅使用已读取的内容。
       </span>
       <button type="button" @click="load">重试</button>
     </div>
@@ -325,50 +308,36 @@ async function copyLetter() {
             <p>{{ closing }}</p>
           </template>
           <template v-else>
-            <p>放下手里的笔，给自己几分钟。临考前的最后一遍复习，可以从一两个还拿不准的地方开始。</p>
-            <p v-if="words.length || grammar.length">
-              {{ words.length ? `比如，试着回想 ${words[0].word} 的意思。` : '' }}
-              {{ grammar.length ? `再看看“${grammar[0].category}”的练习记录。` : '' }}
-              点「生成寄语」，把这些提醒和你的复习计划写进信里。
-            </p>
-            <p v-else>目前没有可用的薄弱词或语法问题。你仍可以按自己的节奏安排复习时间，生成一封考前来信。</p>
+            <p>考前这几天，留一点时间给自己。挑一篇读过的文章，合上书，试着用两句英文讲给朋友听。</p>
+            <p v-if="words.length">再想想 {{ words[0].word }} 这个词。你会把它用在哪句话里？</p>
+            <p v-if="grammar.length">写完作文，留一分钟检查一下{{ grammar[0].category }}。</p>
+            <p>进了考场，遇到一时想不起的词，就换个熟悉的说法。把你想表达的意思写清楚，接着往下写。</p>
           </template>
           <div class="signature">CET Agent</div>
         </div>
 
-        <button type="button" class="jump" @click="goToPlan()">调整考前复习时间 ↓</button>
-        <section class="notes">
+        <button type="button" class="jump" @click="goToPlan()">调整考前复习时间</button>
+        <section v-if="!loading && words.length" class="notes">
           <h2><i>01</i> 最需要回顾的单词</h2>
-          <p class="caption">按遗忘率从高到低，最多列出 5 个词。复习次数少时，结果仅供参考。</p>
-          <p v-if="loading" class="empty">正在读取词汇记录…</p>
-          <ul v-else-if="words.length">
+          <ul>
             <li v-for="w in words" :key="w.word" class="word">
               <div><strong lang="en">{{ w.word }}</strong> {{ w.meaning }}</div>
               <small>复习 {{ w.reviews }} 次 · 遗忘率 {{ percent.format(w.forget_rate) }}</small>
             </li>
           </ul>
-          <p v-else class="empty">{{ wordEmpty }}</p>
         </section>
-        <section class="notes">
-          <h2><i>02</i> 语法回顾</h2>
-          <p v-if="!loading" class="caption">
-            {{ summary ? `作文记录 ${summary.essays} 篇` : '作文记录未载入' }} ·
-            {{ localError ? '本机记录未载入' : `模板练习自写 ${localIssues.length} 条` }}。
-            同类合并，优先列出反复出现的问题，最多 4 类。
-          </p>
-          <p v-if="loading" class="empty">正在整理语法记录…</p>
-          <ul v-else-if="grammar.length">
+        <section v-if="!loading && grammar.length" class="notes">
+          <h2><i>{{ words.length ? '02' : '01' }}</i> 语法回顾</h2>
+          <ul>
             <li v-for="g in grammar" :key="g.category" class="issue">
               <div class="issue-title">
                 <strong>{{ g.category }}</strong>
                 <span>{{ g.count > 1 ? `反复出现 ${g.count} 次` : '单次记录' }}</span>
               </div>
-              <small>{{ provenance(g) }}</small>
               <blockquote v-if="g.example">{{ g.example }}</blockquote>
               <p v-if="g.advice">{{ g.advice }}</p>
             </li>
           </ul>
-          <p v-else class="empty">{{ grammarEmpty }}</p>
         </section>
       </article>
 
@@ -386,7 +355,6 @@ async function copyLetter() {
         </details>
         <section class="planner">
           <h2 ref="planHeading" tabindex="-1">考前复习建议</h2>
-          <p class="caption">每项可单独调整，仅用于考前练习。正式考试按考场安排作答。</p>
           <div class="segments" aria-hidden="true">
             <span v-for="(value, i) in minutes" :key="i" :style="{ flexGrow: value }"></span>
           </div>
@@ -402,7 +370,6 @@ async function copyLetter() {
             <button type="button" :disabled="!customized" @click="resetTime">恢复建议</button>
           </div>
         </section>
-        <p class="privacy">寄语在本机生成。切换四、六级后，分别使用对应等级的练习记录。</p>
       </aside>
     </div>
   </main>
@@ -435,21 +402,20 @@ async function copyLetter() {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.toolbar a, button {
+.toolbar a, .official a, button {
+  justify-content: center;
   padding: 0 14px;
   min-height: 40px;
-  font-size: 14px;
-  border-radius: 9px;
-}
-.toolbar a { margin-left: -10px; padding-inline: 10px; }
-button {
+  font: 600 14px/1.5 var(--cet-font);
+  border-radius: 2px;
+  text-decoration: none;
   border: 1px solid var(--cet-input-border);
   background: var(--cet-surface);
   color: var(--cet-brand-deep);
   cursor: pointer;
 }
 button:disabled { opacity: .55; }
-button:hover:not(:disabled) { background: var(--cet-brand-tint); }
+.toolbar a:hover, .official a:hover, button:hover:not(:disabled) { background: var(--cet-brand-tint); border-color: var(--rl-orange); }
 .write { color: var(--cet-brand-fg); border-color: transparent; background: var(--cet-brand); }
 .write:hover:not(:disabled) { background: var(--cet-brand-deep); }
 .notice, .manual {
@@ -515,13 +481,11 @@ h1, h2, strong { color: var(--cet-ink); }
 .notes { border-top: 1px solid var(--cet-line); padding: 24px 0 14px; }
 .notes h2 { font: 550 20px/1.6 var(--cet-serif); }
 .notes i { margin-right: 12px; color: var(--cet-brand); font-size: 22px; }
-.caption, small, .privacy {
+small {
   color: var(--cet-muted);
   font-size: 13px;
   line-height: 1.8;
 }
-.caption { margin: 6px 0 10px; }
-.empty { font-size: 14px; padding: 10px 0; }
 ul { padding: 0; list-style: none; }
 li { padding: 12px 0; line-height: 1.75; }
 li + li { border-top: 1px dashed var(--cet-line); }
@@ -553,10 +517,9 @@ blockquote {
   padding-bottom: 15px;
 }
 .official h2 { font-size: 15px; color: var(--cet-brand-deep); }
-.official div { margin-top: 12px; align-items: baseline; }
+.official div { margin-top: 12px; flex-wrap: wrap; }
 .official strong { font: 470 46px/1 var(--cet-serif); color: var(--cet-brand-deep); }
-.official a { font-size: 14px; white-space: nowrap; }
-.official a:hover { text-decoration: underline; }
+.official a { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .timing { background:var(--cet-surface); padding:13px 22px; border-inline:1px solid var(--cet-line); font-size:14px; line-height:1.7; }
 .timing summary { color:var(--cet-brand); cursor:pointer; font-weight:600; }
 .timing p { margin:9px 0; }
@@ -590,8 +553,7 @@ input {
 }
 .sum { padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--cet-line); }
 .sum strong { font-weight: 600; font-size: 18px; }
-.sum button { border: 0; padding-inline: 6px; font-size: 13px; }
-.privacy { margin: 14px 8px; }
+.sum button { padding-inline: 10px; }
 @media (min-width: 861px) and (min-height: 790px) {
   .schedule { position: sticky; top: calc(var(--cet-nav-h) + 22px); }
 }
@@ -603,7 +565,7 @@ input {
 @media (max-width: 600px) {
   .letter-page { padding: 15px 14px 42px; }
   .toolbar { margin-bottom: 14px; flex-wrap: wrap; }
-  .toolbar a, .toolbar button { gap: 5px; font-size: 13px; padding-inline: 9px; }
+  .toolbar a, .toolbar button { gap: 5px; padding-inline: 9px; }
   .paper { padding: 0 20px 14px; }
   .letterhead { padding: 22px 0 18px; }
   .dateline { font-size: 12px; letter-spacing: 0; gap: 5px; }

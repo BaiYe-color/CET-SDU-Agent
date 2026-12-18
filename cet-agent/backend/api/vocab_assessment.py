@@ -22,6 +22,7 @@ Book = Literal["cet4", "cet6"]
 class StartRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     book: Book
+    extend_id: str | None = Field(default=None, min_length=32, max_length=32, pattern=r"^[0-9a-f]{32}$")
     request_id: str = Field(min_length=8, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
 
 
@@ -47,7 +48,7 @@ def _call(operation, *args, **kwargs):
 
 @router.post("/start")
 def start(req: StartRequest, user: str = Depends(owner)):
-    return _call(assessment.start, user, req.book, req.request_id)
+    return _call(assessment.start, user, req.book, req.request_id, req.extend_id)
 
 
 @router.get("/latest")

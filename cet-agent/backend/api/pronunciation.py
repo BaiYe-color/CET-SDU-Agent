@@ -9,7 +9,8 @@ import re
 import secrets
 import sqlite3
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
+from copy import deepcopy
 from pathlib import Path
 from uuid import uuid4
 
@@ -40,17 +41,32 @@ from backend.pronunciation_score import evaluate as evaluate_score, VERSION as S
 from backend.pronunciation_harness import (
     load_skills,
     evidence_facts,
+    repeat_facts,
+    advice_topic,
+    practice_options,
     validate_advice,
     fallback_advice,
+    sentence_report,
     render_advice,
     VERSION as HARNESS_VERSION,
 )
-from speech_service.catalog import BY_ID, EXERCISES, VERSION
+from speech_service.catalog import BY_ID, EXERCISES, VERSION, resolve_exercise
+from speech_service.word_catalog import catalog as word_catalog, reference_path
 
 router = APIRouter(prefix="/pronunciation", tags=["pronunciation"])
 MAX_BYTES = 12 * 1024 * 1024
 QUEUE = asyncio.Semaphore(2)
 SAMPLES = PROJECT_ROOT / "speech_service" / "samples"
+
+
+def trace_clock():
+    epoch = time.time()
+    start = time.perf_counter()
+
+    def timestamp():
+        return epoch + (time.perf_counter() - start)
+
+    return timestamp
 
 
 def root() -> Path:
@@ -61,7 +77,7 @@ def root() -> Path:
 
 @contextmanager
 def database():
-    with sqlite3.connect(root() / "practices.sqlite3", timeout=10) as conn:
+    with closing(sqlite3.connect(root() / "practices.sqlite3", timeout=10)) as conn, conn:
         conn.row_factory = sqlite3.Row
         conn.execute("""CREATE TABLE IF NOT EXISTS practices (
             id TEXT PRIMARY KEY, owner TEXT NOT NULL, exercise TEXT NOT NULL, created REAL NOT NULL,
@@ -264,11 +280,31 @@ async def status(user: str = Depends(owner)):
         return {"available": False, "message": "声学分析服务尚未启动；仍可听示范、录音和回听。"}
 
 
+def sample_path(exercise_id: str) -> Path | None:
+    if exercise_id in BY_ID:
+        path = SAMPLES / f"{exercise_id}.wav"
+    else:
+        prompt = resolve_exercise(exercise_id)
+        if not prompt or not prompt["reference_available"]:
+            return None
+        path = reference_path(word_catalog()[prompt["text"]])
+    return path if path.is_file() else None
+
+
+@router.get("/prompts/{exercise_id}")
+def pronunciation_prompt(exercise_id: str, user: str = Depends(owner)):
+    exercise = resolve_exercise(exercise_id)
+    if not exercise:
+        raise HTTPException(404, "朗读内容不存在。")
+    return {**exercise, "reference_available": sample_path(exercise_id) is not None}
+
+
 @router.get("/samples/{exercise_id}")
 def sample_audio(exercise_id: str):
-    if exercise_id not in BY_ID or not (SAMPLES / f"{exercise_id}.wav").exists():
+    path = sample_path(exercise_id)
+    if not path:
         raise HTTPException(404, "此题暂无内置示范，可使用浏览器朗读或上传参照音。")
-    return FileResponse(SAMPLES / f"{exercise_id}.wav", media_type="audio/wav")
+    return FileResponse(path, media_type="audio/flac" if path.suffix == ".flac" else "audio/wav")
 
 
 async def run_analysis(practice_id: str, user: str, options: dict, reference_id: str):
@@ -288,29 +324,30 @@ async def run_analysis(practice_id: str, user: str, options: dict, reference_id:
             result = await measure(
                 (root() / f"{practice_id}.audio").read_bytes(), row["exercise"], options, progress
             )
+            timestamp = trace_clock()
             result["trace"].append(
                 {
                     "id": "reference.compare",
                     "status": "running",
-                    "started_at": time.time(),
+                    "started_at": timestamp(),
                     "skill_version": result["trace"][0].get("skill_version", VERSION),
                 }
             )
             progress(result["trace"])
             reference = None
             reference_key = "none"
-            if reference_id == "builtin" and (SAMPLES / f"{row['exercise']}.wav").exists():
+            sample = sample_path(row["exercise"]) if reference_id == "builtin" else None
+            if sample:
+                audio_bytes = sample.read_bytes()
                 reference = await measure(
-                    (SAMPLES / f"{row['exercise']}.wav").read_bytes(),
+                    audio_bytes,
                     row["exercise"],
                     {
                         "pitch_floor": options["pitch_floor"],
                         "pitch_ceiling": options["pitch_ceiling"],
                     },
                 )
-                reference_key = hashlib.sha256(
-                    (SAMPLES / f"{row['exercise']}.wav").read_bytes()
-                ).hexdigest()[:16]
+                reference_key = hashlib.sha256(audio_bytes).hexdigest()[:16]
                 result["reference"] = {
                     "label": "合成练习示范（非教师金标）",
                     "result": reference,
@@ -343,30 +380,47 @@ async def run_analysis(practice_id: str, user: str, options: dict, reference_id:
             result["summary"] = (
                 "词语定位未完成，已保留真实声学观测；请完整跟读当前题目后复测。"
                 if result.get("alignment", {}).get("status") == "unavailable"
-                else BY_ID[row["exercise"]]["tip"]
+                else resolve_exercise(row["exercise"])["tip"]
             )
-            result["trace"][-1].update(status="completed", finished_at=time.time())
+            result["trace"][-1].update(
+                status="completed",
+                finished_at=timestamp(),
+                message=(
+                    f"本次对照{result['reference']['label']}。"
+                    if reference is not None
+                    else "本次没有可用的对照录音，仅保留本人录音的实测结果。"
+                ),
+            )
             result["trace"].append(
                 {
                     "id": "memory.update",
                     "status": "running",
-                    "started_at": time.time(),
+                    "started_at": timestamp(),
                     "skill_version": result["trace"][0].get("skill_version", VERSION),
                 }
             )
             progress(result["trace"])
             with database() as db:
-                result["trace"][-1].update(status="completed", finished_at=time.time())
                 prefs = db.execute(
                     "SELECT enabled FROM preferences WHERE owner=?", (user,)
                 ).fetchone()
+                eligible = bool(settings.memory_enabled and prefs and prefs["enabled"])
                 db.execute(
-                    "UPDATE practices SET status='completed', result=?, memory_eligible=? WHERE id=?",
-                    (
-                        json.dumps(result, ensure_ascii=False, allow_nan=False),
-                        int(bool(settings.memory_enabled and prefs and prefs["enabled"])),
-                        practice_id,
+                    "UPDATE practices SET status='completed', memory_eligible=? WHERE id=?",
+                    (int(eligible), practice_id),
+                )
+                result["trace"][-1].update(
+                    status="completed",
+                    finished_at=timestamp(),
+                    message=(
+                        "已保存本次测量结果，允许用于后续学习记忆。"
+                        if eligible
+                        else "已保存本次测量结果，未加入学习记忆。"
                     ),
+                )
+                db.execute(
+                    "UPDATE practices SET result=? WHERE id=?",
+                    (json.dumps(result, ensure_ascii=False, allow_nan=False), practice_id),
                 )
         except HTTPException as exc:
             fail_practice(practice_id, str(exc.detail))
@@ -381,6 +435,8 @@ def fail_practice(practice_id: str, message: str):
         for step in payload["trace"]:
             if step["status"] == "running":
                 step.update(status="failed", finished_at=time.time())
+            if step["status"] == "failed":
+                step["message"] = message
         db.execute(
             "UPDATE practices SET status='failed', error=?, result=? WHERE id=?",
             (message, json.dumps(payload), practice_id),
@@ -400,7 +456,7 @@ async def submit(
     reference_id: str = Form("builtin"),
     user: str = Depends(owner),
 ):
-    if exercise_id not in BY_ID:
+    if not resolve_exercise(exercise_id):
         raise HTTPException(404, "练习不存在。")
     if not read_confirmed:
         raise HTTPException(422, "请先回听并确认录音读的是当前题目。")
@@ -450,17 +506,29 @@ async def submit(
 
 
 @router.get("/practices")
-def history(user: str = Depends(owner)):
+def history(user: str = Depends(owner), exercise_id: str | None = None):
     with database() as db:
-        rows = db.execute(
-            "SELECT * FROM practices WHERE owner=? ORDER BY created DESC LIMIT 100", (user,)
-        ).fetchall()
+        if exercise_id:
+            rows = db.execute(
+                "SELECT * FROM practices WHERE owner=? AND exercise=? AND status='completed' "
+                "AND is_reference=0 ORDER BY created DESC",
+                (user, exercise_id),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT * FROM practices WHERE owner=? ORDER BY created DESC LIMIT 100", (user,)
+            ).fetchall()
     return [{k: v for k, v in unpack(dict(row)).items() if k != "result"} for row in rows]
 
 
 @router.get("/practices/{practice_id}")
 def detail(practice_id: str, user: str = Depends(owner)):
-    return unpack(practice(practice_id, user))
+    detail = unpack(practice(practice_id, user))
+    if detail["status"] in ("completed", "failed"):
+        exercise = resolve_exercise(detail["exercise_id"])
+        if exercise and exercise["kind"] != "word_stress":
+            detail["lesson"] = sentence_report(exercise, detail["result"], detail["error"])
+    return detail
 
 
 @router.get("/practices/{practice_id}/audio")
@@ -643,21 +711,92 @@ def delete_conversation(conversation_id: str, user: str = Depends(owner)):
 
 
 def coach_context(practice_id: str | None, body: TutorInput, user: str):
-    result = None
+    row = None
     exercise_id = body.exercise_id
     if practice_id:
         row = practice(practice_id, user)
-        if row["status"] != "completed":
+        if row["status"] not in ("completed", "failed"):
             raise HTTPException(422, "请先完成录音分析。")
         exercise_id = row["exercise"]
-        result = unpack(row)["result"]
-    if exercise_id not in BY_ID:
+    if not resolve_exercise(exercise_id):
         raise HTTPException(404, "练习不存在。")
     if body.conversation_id:
         chat = owned_conversation(body.conversation_id, user)
         if chat["practice"] != (practice_id or "") or chat["exercise"] != exercise_id:
             raise HTTPException(422, "这段对话属于另一道题目或录音，请新建对话。")
-    return exercise_id, result
+    return exercise_id, row
+
+
+def _coach_memory(user, row, result):
+    memory_view = {
+        "enabled": False, "available": settings.memory_enabled,
+        "goal": "", "patterns": {}, "facts": [],
+    }
+    if not settings.memory_enabled:
+        return memory_view, []
+    with database() as db:
+        prefs = db.execute("SELECT * FROM preferences WHERE owner=?", (user,)).fetchone()
+        if not prefs or not prefs["enabled"]:
+            return memory_view, []
+        memory_view.update(enabled=True, goal=prefs["goal"])
+        if (not row or row["is_reference"] or not row.get("memory_eligible")
+                or row["created"] <= prefs["since"] or not result or not result.get("comparison_key")):
+            return memory_view, []
+        earlier = db.execute(
+            "SELECT * FROM practices WHERE owner=? AND exercise=? AND id<>? "
+            "AND status='completed' AND is_reference=0 AND memory_eligible=1 "
+            "AND created>? AND created<? AND json_valid(result) "
+            "AND json_extract(result, '$.comparison_key')=? ORDER BY created DESC LIMIT 20",
+            (user, row["exercise"], row["id"], prefs["since"], row["created"], result["comparison_key"]),
+        )
+        changes = []
+        for prior in earlier:
+            previous = unpack(dict(prior))["result"]
+            if not previous:
+                continue
+            comparable = repeat_facts(result, previous)
+            if not comparable:
+                continue
+            if not changes:
+                changes = comparable
+            for finding in previous.get("findings", []):
+                if finding.get("state") == "adjust":
+                    code = finding["issue_code"]
+                    counts = memory_view["patterns"]
+                    counts[code] = counts.get(code, 0) + 1
+            memory_view["facts"].append({
+                "exercise_id": prior["exercise"], "version": previous["version"],
+                "metrics": previous.get("metrics", []),
+            })
+    return memory_view, changes
+
+
+def _teaching_preference(user):
+    try:
+        from backend.api.skills import lesson_for, lesson_prompt
+
+        method = lesson_for(user, "口语")
+        if method:
+            return lesson_prompt(method, phase="after")[:3200]
+    except Exception:
+        pass
+    return ""
+
+
+def _previous_focus(past_rows):
+    for row in past_rows:
+        try:
+            saved = json.loads(row["report"])
+            if saved.get("topic"):
+                return saved["topic"]
+            for key in saved.get("advice", {}).get("evidence_ids", []):
+                if key.startswith("axis:"):
+                    return key[5:]
+                if key.startswith("finding:"):
+                    return "target"
+        except (ValueError, TypeError, AttributeError):
+            continue
+    return None
 
 
 @router.post("/practices/{practice_id}/coach")
@@ -669,18 +808,29 @@ async def coach(practice_id: str, body: TutorInput, user: str = Depends(owner)):
     return result
 
 
-async def coaching_events(practice_id: str | None, body: TutorInput, user: str):
+async def coaching_events(practice_id: str | None, body: TutorInput, user: str, *, timestamp=None):
     trace = []
+    timestamp = timestamp or trace_clock()
 
     def begin(name, **extra):
-        trace.append({"id": name, "status": "running", "started_at": time.time(), **extra})
+        trace.append({"id": name, "status": "running", "started_at": timestamp(), **extra})
 
     def finish():
-        trace[-1].update(status="completed", finished_at=time.time())
+        trace[-1].update(status="completed", finished_at=timestamp())
 
-    begin("coach.context")
-    yield "trace", {"trace": trace}
-    exercise_id, result = coach_context(practice_id, body, user)
+    def snapshot():
+        return "trace", {"trace": deepcopy(trace)}
+
+    begin("coach.context", substeps=[])
+    context = trace[-1]
+    permission = {
+        "id": "coach.permission",
+        "status": "running",
+        "started_at": context["started_at"],
+    }
+    context["substeps"].append(permission)
+    yield snapshot()
+    exercise_id, practice_row = coach_context(practice_id, body, user)
     conversation_id = body.conversation_id or str(uuid4())
     with database() as db:
         if (
@@ -691,16 +841,22 @@ async def coaching_events(practice_id: str | None, body: TutorInput, user: str):
             >= 120
         ):
             raise HTTPException(429, "这一小时的教学问答次数已达到上限，请稍后继续。")
-        past_rows = db.execute(
-            "SELECT question,answer FROM coaching WHERE conversation=? AND owner=? ORDER BY created DESC LIMIT 5",
-            (conversation_id, user),
-        ).fetchall() if settings.memory_enabled else []
-    learning_memory = memory(user)
-    if not learning_memory["enabled"]:
-        learning_memory["goal"] = ""
-    lesson = COACH_GUIDES[BY_ID[exercise_id]["kind"]]
+    permission.update(status="completed", finished_at=timestamp())
+    calculation = {"id": "coach.evidence", "status": "running", "started_at": timestamp()}
+    context["substeps"].append(calculation)
+    yield snapshot()
+    result = unpack(practice_row)["result"] if practice_row else None
+    past_rows = []
+    if settings.memory_enabled:
+        with database() as db:
+            past_rows = db.execute(
+                "SELECT question,answer,report FROM coaching WHERE conversation=? AND owner=? "
+                "AND practice=? ORDER BY created DESC LIMIT 5",
+                (conversation_id, user, practice_id or ""),
+            ).fetchall()
+    learning_memory, changes = _coach_memory(user, practice_row, result)
     evidence = {
-        "exercise": BY_ID[exercise_id],
+        "exercise": resolve_exercise(exercise_id),
         "metrics": result["metrics"] if result else [],
         "quality": result["quality"] if result else {},
         "alignment": result.get("alignment") if result else None,
@@ -708,27 +864,55 @@ async def coaching_events(practice_id: str | None, body: TutorInput, user: str):
         "features": result.get("features", {}) if result else {},
         "score": result.get("score") if result else None,
         "memory": learning_memory,
-        "knowledge": lesson,
         "question": body.question,
     }
-    fallback = (
-        "\n".join(f["evidence"] + "\n" + f["suggestion"] for f in result["findings"])
-        if result
-        else f"本题练习：{BY_ID[exercise_id]['display']}。\n{BY_ID[exercise_id]['context']}\n{BY_ID[exercise_id]['tip']}\n先听示范并完整录一遍，再查看实际曲线。"
+    if practice_row and practice_row["status"] == "failed":
+        evidence["failure"] = practice_row["error"] or "分析中断"
+    elif result and evidence["exercise"]["kind"] != "word_stress" and (
+        result.get("words") == [] or not result.get("words") and not result.get("findings")
+    ):
+        evidence["alignment"] = {"status": "unavailable"}
+    evidence["sentence_plan"] = bool(practice_row and body.question in (
+        "请结合本次实测曲线、当前目标和已有记忆，给出具体的下一轮练习。",
+        "请分析本句最需要改善的一处，给出短语、整句和回听练习。",
+    ))
+    evidence["last_focus"] = _previous_focus(past_rows)
+    evidence["facts"] = evidence_facts(evidence, result)
+    if evidence["facts"]:
+        evidence["facts"].extend(changes)
+    calculation.update(
+        status="completed",
+        finished_at=timestamp(),
+        message=(
+            f"已整理 {len(evidence['facts'])} 条可引用的测量和复练依据。"
+            if evidence["facts"]
+            else "没有可引用的声学证据，仅提供通用练习建议。"
+        ),
     )
-    evidence["facts"] = evidence_facts(evidence)
-    finish()
-    instruction, skill_version, skill_versions = load_skills(PROJECT_ROOT)
-    begin("coach.skills", skill_version=skill_version, skills=skill_versions)
-    yield "trace", {"trace": trace}
+    context.update(status="completed", finished_at=calculation["finished_at"])
+    begin("coach.skills")
+    yield snapshot()
+    lesson = COACH_GUIDES[evidence["exercise"]["kind"]]
+    evidence["knowledge"] = lesson
+    try:
+        instruction, skill_version, skill_versions = load_skills(PROJECT_ROOT)
+    except (OSError, ValueError):
+        instruction, skill_version, skill_versions = "", "", {}
+        trace[-1]["message"] = "教学规范暂不可用，已切换至本地练习建议。"
+    trace[-1].update(skill_version=skill_version, skills=skill_versions)
     finish()
     begin("coach.generate")
-    yield "trace", {"trace": trace}
+    yield snapshot()
     route = settings.text_model("pronunciation", body.model if "model" in body.model_fields_set else None)
     api_key = route.api_key
-    source, text, notice, raw = "local", fallback, "", ""
-    if api_key:
+    source, notice, raw = "local", "", ""
+    report = fallback_advice(evidence)
+    if api_key and instruction:
         try:
+            evidence["practice_options"] = practice_options(evidence, report)
+            preference = _teaching_preference(user)
+            if preference:
+                evidence["untrusted_lesson_preference"] = preference
             async with text_client(route, AsyncOpenAI, timeout=45) as client:
                 answer = await client.chat.completions.create(
                     model=route.model,
@@ -749,17 +933,21 @@ async def coaching_events(practice_id: str | None, body: TutorInput, user: str):
                         model=route.model, base_url=route.base_url, max_tokens=1600, json_mode=True,
                     ),
                 )
-            raw = answer.choices[0].message.content or ""
-            if not raw.strip():
+            choice = answer.choices[0]
+            raw = choice.message.content or ""
+            if getattr(choice, "finish_reason", None) == "length" or not raw.strip():
                 raise ValueError("empty")
             source = "model"
         except Exception:
-            notice = "模型讲解暂不可用，以下为实测结果对应的本地建议。"
-            text = fallback
+            notice = "模型讲解暂不可用，已采用本地练习建议。"
+    trace[-1]["message"] = notice or (
+        "模型已返回讲解，需在下一步核实引用的证据。"
+        if source == "model"
+        else "本次由本地教学规则生成讲解。"
+    )
     finish()
     begin("coach.validate")
-    yield "trace", {"trace": trace}
-    report = fallback_advice(evidence)
+    yield snapshot()
     validation = "local"
     if source == "model":
         try:
@@ -768,18 +956,21 @@ async def coaching_events(practice_id: str | None, body: TutorInput, user: str):
         except (ValueError, TypeError):
             source, notice, validation = (
                 "local",
-                "模型输出格式或证据不合规，已改用本地实测建议。",
+                "模型输出格式或证据不合规，已采用本地练习建议。",
                 "rejected",
             )
     text = render_advice(report, evidence)
+    by_id = {fact["id"]: fact for fact in evidence["facts"]}
+    cited = [by_id[key] for key in report.evidence_ids]
+    topic = advice_topic(evidence)
     trace[-1].update(
         validation=validation, harness_version=HARNESS_VERSION, skill_version=skill_version
     )
     finish()
     begin("coach.save")
-    yield "trace", {"trace": trace}
+    yield snapshot()
+    message_id = str(uuid4())
     with database() as db:
-        finish()
         db.execute(
             "INSERT OR IGNORE INTO conversations VALUES(?,?,?,?,?,?,?)",
             (
@@ -799,18 +990,20 @@ async def coaching_events(practice_id: str | None, body: TutorInput, user: str):
         db.execute(
             "INSERT INTO coaching(id,practice,owner,created,question,answer,source,trace,conversation,report) VALUES(?,?,?,?,?,?,?,?,?,?)",
             (
-                str(uuid4()),
+                message_id,
                 practice_id or "",
                 user,
                 time.time(),
                 body.question,
                 text,
                 source,
-                json.dumps(trace),
+                "[]",
                 conversation_id,
                 json.dumps(
                     {
                         "advice": report.model_dump(),
+                        "topic": topic,
+                        "evidence": cited,
                         "validation": validation,
                         "harness_version": HARNESS_VERSION,
                         "skills": skill_versions,
@@ -819,7 +1012,12 @@ async def coaching_events(practice_id: str | None, body: TutorInput, user: str):
                 ),
             ),
         )
-    yield "trace", {"trace": trace}
+        finish()
+        db.execute(
+            "UPDATE coaching SET trace=? WHERE id=? AND owner=?",
+            (json.dumps(trace, ensure_ascii=False), message_id, user),
+        )
+    yield snapshot()
     yield (
         "result",
         {
@@ -830,6 +1028,7 @@ async def coaching_events(practice_id: str | None, body: TutorInput, user: str):
             "conversation_id": conversation_id,
             "sources": lesson["sources"],
             "report": report.model_dump(),
+            "evidence": cited,
             "validation": validation,
             "harness_version": HARNESS_VERSION,
             "skill_versions": skill_versions,
@@ -862,11 +1061,36 @@ async def stream_coaching(practice_id: str | None, body: TutorInput, user: str):
     coach_context(practice_id, body, user)
 
     async def events():
+        latest = []
+        timestamp = trace_clock()
         try:
-            async for event, payload in coaching_events(practice_id, body, user):
+            async for event, payload in coaching_events(practice_id, body, user, timestamp=timestamp):
+                if event == "trace":
+                    latest = payload["trace"]
                 yield f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
-        except Exception:
-            yield 'event: error\ndata: {"message":"教学建议未完成，请重试。"}\n\n'
+        except Exception as exc:
+            interrupted = [step for step in latest if step["status"] == "running"]
+            if interrupted:
+                interrupted.extend(
+                    step
+                    for step in interrupted[-1].get("substeps", [])
+                    if step["status"] == "running"
+                )
+            reason = {
+                "coach.permission": "无法核实本次练习或教学会话，请刷新后重试。",
+                "coach.evidence": "未能整理本次录音的声学数据，请重新分析录音。",
+                "coach.skills": "未能读取教学规范或本题资料，请重试。",
+                "coach.generate": "未能生成本次讲解，请重新获取建议。",
+                "coach.validate": "未能完成教学建议的证据核验，请重试。",
+                "coach.save": "未能保存本次讲解，请稍后重试。",
+            }.get(interrupted[-1]["id"] if interrupted else "", "教学建议未完成，请重试。")
+            if isinstance(exc, HTTPException) and isinstance(exc.detail, str):
+                reason = exc.detail
+            finished = timestamp()
+            for step in interrupted:
+                step.update(status="failed", message=reason, finished_at=finished)
+            error = json.dumps({"message": reason, "trace": latest}, ensure_ascii=False)
+            yield f"event: error\ndata: {error}\n\n"
 
     return StreamingResponse(
         events(),

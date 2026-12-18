@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { methodFor } from '@/composables/teaching'
+import { listeningDiagnosis, listeningRetry } from '@/utils/listeningMethod'
 import { fetchCoach, coachStep, coachTraining, type Attempt, type CoachState, type Letter } from '@/api/listeningPractice'
 
-const props = defineProps<{ attempt: Attempt }>()
+const props = withDefaults(defineProps<{ attempt: Attempt; showAnswers?: boolean }>(), { showAnswers: true })
 const emit = defineEmits<{ reveal: []; stop: [] }>()
 const state = ref<CoachState | null>(null)
+const method = computed(() => props.showAnswers && props.attempt.revealed && state.value?.revealed &&
+  state.value.attempt_id === props.attempt.id ? methodFor('听力') : undefined)
 const busy = ref(false)
 const error = ref('')
 const answer = ref<Letter | ''>('')
@@ -108,12 +112,11 @@ function playTask() {
 
 <template>
   <section class="coach" aria-label="错题诊断与针对性练习">
-    <header><strong>错题诊断与再练</strong><span v-if="state">本次先看第 {{ state.question.q_no }} 题</span></header>
+    <header><strong>错题诊断与再练</strong><span v-if="state">第 {{ state.question.q_no }} 题</span></header>
     <p v-if="!state && !error">正在读取练习进度…</p>
     <p v-if="error" class="error" role="alert">{{ error }} <button :disabled="busy" @click="load">刷新进度</button></p>
     <template v-if="state">
       <div v-if="state.stage === 'offered'">
-        <p>先用最多两步小测试找找原因，再揭晓答案。也可以直接跳过。</p>
         <button :disabled="busy" @click="action('start')">找找原因</button>
         <button :disabled="busy" @click="emit('reveal')">跳过，查看解析</button>
       </div>
@@ -141,24 +144,23 @@ function playTask() {
       </template>
       <template v-if="state.cause">
         <h3>{{ state.label }}</h3>
-        <p>{{ state.observation }}</p>
+        <p>{{ state.observation }} <template v-if="method">{{ listeningDiagnosis(state) }}</template></p>
         <ul v-if="state.trace.length"><li v-for="(item, i) in state.trace" :key="i">{{ item.outcome }}</li></ul>
         <p v-if="state.unknown_words.length">本次生词：{{ state.unknown_words.join('、') }}</p>
         <button v-if="!attempt.revealed" :disabled="busy" @click="emit('reveal')">查看答案与解析</button>
       </template>
       <div v-if="state.stage === 'completed' && attempt.revealed">
-        <p>用一组短练习巩固，再换个情境试试。</p>
         <button :disabled="busy" @click="action('generate')">{{ busy ? '正在生成练习…' : '开始针对性练习' }}</button>
       </div>
       <div v-if="state.training_result" class="feedback">
         <strong>针对性练习：{{ state.training_result.is_correct ? '答对了' : '还需巩固' }}</strong>
         <p>正确答案 {{ state.training_result.answer }} · {{ state.training_result.explanation }}</p>
-        <p>原文依据：{{ state.training_result.evidence }}</p>
+        <p>原文依据：{{ state.training_result.evidence }} <template v-if="method">{{ listeningRetry(method, state.training_result) }}</template></p>
       </div>
       <div v-if="isTask && state.task">
         <h3>{{ state.stage === 'training' ? '针对性练习' : '新题复测' }}</h3>
         <p>{{ state.focus }}</p>
-        <p v-if="state.stage === 'transfer'">换个新情境试试。建议先听音作答；查看文字会标记为辅助练习。</p>
+        <p v-if="state.stage === 'transfer'">查看文字会标记为辅助练习。</p>
         <button :disabled="busy" @click="playTask">播放练习音频（合成朗读）</button>
         <button :disabled="busy" @click="showText = !showText">{{ showText ? '隐藏文字' : '显示文字辅助' }}</button>
         <p v-if="showText" class="transcript">{{ state.task.transcript }}</p>
@@ -174,7 +176,7 @@ function playTask() {
       <div v-if="state.transfer_result" class="feedback">
         <strong>复测{{ state.transfer_result.is_correct ? '答对了' : '尚未答对' }} · {{ state.transfer_result.script_viewed ? '文字辅助' : '听音作答' }}</strong>
         <p>正确答案 {{ state.transfer_result.answer }} · {{ state.transfer_result.explanation }}</p>
-        <p>原文依据：{{ state.transfer_result.evidence }}</p>
+        <p>原文依据：{{ state.transfer_result.evidence }} <template v-if="method">{{ listeningRetry(method, state.transfer_result) }}</template></p>
         <p>本次训练与复测已保存。</p>
       </div>
       <p role="status">{{ audioStatus }}</p>

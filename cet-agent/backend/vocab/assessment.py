@@ -10,14 +10,14 @@ import re
 import secrets
 import sqlite3
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from functools import lru_cache
 from pathlib import Path
 
 from backend.config import PROJECT_ROOT, settings
 from backend.db.seed import parse_wordlist
 
-VERSION = "cet-word-sample-1.0"
+VERSION = "cet-word-sample-2.0"
 SAMPLE_SIZE = 18
 MAX_QUESTIONS = 24
 STARTS_PER_HOUR = 6
@@ -44,7 +44,7 @@ def database_path() -> Path:
 def database():
     path = database_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(path, timeout=15) as db:
+    with closing(sqlite3.connect(path, timeout=15)) as db, db:
         db.row_factory = sqlite3.Row
         db.executescript("""
             CREATE TABLE IF NOT EXISTS assessments (
@@ -160,24 +160,31 @@ def skill_version():
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def sample_plan(items: list[dict], verified: set[str], rng) -> tuple[list[dict], list[dict]]:
+def sample_plan(items: list[dict], verified: set[str], rng, excluded=()) -> tuple[list[dict], list[dict]]:
     groups = {}
-    for index, item in enumerate(items):
+    ordered = sorted(items, key=lambda item: (len(item["en"]), item["en"]))
+    for index, item in enumerate(ordered):
         known = item["en"] in verified
         key = f"band-{min(2, index * 3 // len(items)) + 1}:{'verified' if known else 'unverified'}"
         groups.setdefault(key, {"id": key, "known": known, "items": []})["items"].append(item)
     if len(items) < 4:
         raise AssessmentError(503, "当前词库题目不足。")
-    budget = min(SAMPLE_SIZE, len(items))
-    counts = {key: 1 for key in groups}
+    available = {
+        key: [item for item in group["items"] if item["en"] not in excluded]
+        for key, group in groups.items()
+    }
+    budget = min(SAMPLE_SIZE, sum(len(pool) for pool in available.values()))
+    if not budget:
+        raise AssessmentError(409, "这次快测已覆盖全部可测词。")
+    counts = {key: int(bool(pool)) for key, pool in available.items()}
     # Oversample unverified groups, while every known stratum retains an audit sample.
     while sum(counts.values()) < budget:
-        eligible = [key for key in groups if counts[key] < len(groups[key]["items"])]
+        eligible = [key for key in groups if counts[key] < len(available[key])]
         key = max(
             eligible,
             key=lambda key: (
-                (1 if groups[key]["known"] else 4)
-                * math.sqrt(len(groups[key]["items"]))
+                (1 if groups[key]["known"] else 2)
+                * len(available[key])
                 / (counts[key] + 1)
             ),
         )
@@ -194,7 +201,7 @@ def sample_plan(items: list[dict], verified: set[str], rng) -> tuple[list[dict],
         )
         chosen.extend(
             {"item": item, "stratum": key, "known": group["known"]}
-            for item in rng.sample(group["items"], counts[key])
+            for item in rng.sample(available[key], counts[key])
         )
     rng.shuffle(chosen)
     return chosen, strata
@@ -340,6 +347,160 @@ def estimate(strata: list[dict], questions: list[dict], answers: dict) -> dict:
     }
 
 
+def _observations(state):
+    checks = {
+        q["en"]: state["answers"][q["id"]]["correct"]
+        for q in state["questions"] if q["kind"] == "confirmation"
+    }
+    rows = list(state.get("prior_samples", []))
+    for question in state["questions"][: state["sample_size"]]:
+        answer = state["answers"][question["id"]]
+        rows.append({
+            "en": question["en"],
+            "stratum": question["stratum"],
+            "correct": answer["correct"],
+            "unknown": answer["option_id"] is None,
+            "confirmed": checks.get(question["en"]),
+        })
+    return rows
+
+
+def _likelihood_range(log_likelihood):
+    lo, hi = 0.0, 1.0
+    for _ in range(65):
+        a = (2 * lo + hi) / 3
+        b = (lo + 2 * hi) / 3
+        if log_likelihood(a) < log_likelihood(b):
+            lo = a
+        else:
+            hi = b
+    peak = max([0.0, (lo + hi) / 2, 1.0], key=log_likelihood)
+    cutoff = log_likelihood(peak) - 2.511943
+    bounds = []
+    for edge in (0.0, 1.0):
+        if log_likelihood(edge) >= cutoff:
+            bounds.append(edge)
+            continue
+        inner, outer = peak, edge
+        for _ in range(45):
+            mid = (outer + inner) / 2
+            if log_likelihood(mid) >= cutoff:
+                inner = mid
+            else:
+                outer = mid
+        bounds.append(inner)
+    return peak, *bounds
+
+
+def _recognition(rows, strata):
+    total = sum(s["population"] for s in strata)
+    weights = {s["id"]: s["population"] / s["sampled"] for s in strata}
+    masses = [weights[r["stratum"]] for r in rows]
+    scale = total / sum(w * w for w in masses)
+    skipped = single = paired = failed = 0.0
+    for row, weight in zip(rows, masses):
+        w = weight * scale
+        if row["unknown"]:
+            skipped += w
+        elif not row["correct"] or row["confirmed"] is False:
+            failed += w
+        elif row["confirmed"] is True:
+            paired += w
+        else:
+            single += w
+    attempted = single + paired + failed
+    checks = [row["confirmed"] for row in rows if row["confirmed"] is not None]
+
+    def ln(probability):
+        return math.log(max(1e-15, probability))
+
+    def choices(p):
+        return (
+            single * ln(0.25 + 0.75 * p) + paired * ln(0.0625 + 0.9375 * p)
+            + failed * ln(1 - p)
+        )
+
+    def participation(p):
+        return attempted * ln(p) + skipped * ln(1 - p)
+
+    null = {"status": "insufficient", "value": None, "lower": 0, "upper": total, "confidence": 0.95}
+    if not attempted or len(rows) < min(SAMPLE_SIZE, total):
+        return null
+    share, a_lo, a_hi = _likelihood_range(participation)
+    recognition, r_lo, r_hi = _likelihood_range(choices)
+    lower = math.floor(total * a_lo * r_lo)
+    upper = min(total, math.ceil(total * a_hi * r_hi))
+    if lower <= 0 or (len(checks) >= 3 and sum(checks) * 4 <= len(checks)):
+        return null
+    unit = 50 if total >= 1000 else 1
+    value = max(lower, min(upper, unit * round(total * share * recognition / unit)))
+    if value == 0:
+        return null
+    return {
+        "status": "estimated", "value": value, "lower": lower, "upper": upper, "confidence": 0.95
+    }
+
+
+def _report(state, synced, verified):
+    rows = _observations(state)
+    strata = [
+        {**s, "sampled": sum(row["stratum"] == s["id"] for row in rows)}
+        for s in state["strata"]
+    ]
+    audited = []
+    for group in strata:
+        selected = [r for r in rows if r["stratum"] == group["id"]]
+        audited.append({
+            **group,
+            "correct": sum(r["correct"] for r in selected),
+            "wrong": sum(not r["unknown"] and not r["correct"] for r in selected),
+            "unknown": sum(r["unknown"] for r in selected),
+        })
+    audit = {
+        "known_population": sum(s["population"] for s in audited if s["known"]),
+        "known_sampled": sum(s["sampled"] for s in audited if s["known"]),
+        "known_correct": sum(s["correct"] for s in audited if s["known"]),
+        "strata": audited,
+    }
+    confirmed = [r["en"] for r in rows if r["confirmed"] is True]
+    result = _recognition(rows, strata)
+    return {
+        "estimate": result,
+        "audit": audit,
+        "domain": state["domain"],
+        "sample_size": len(rows),
+        "correct": sum(r["correct"] for r in rows),
+        "unknown": sum(r["unknown"] for r in rows),
+        "confirmation_count": sum(r["confirmed"] is not None for r in rows),
+        "confirmation_correct": len(confirmed),
+        "confirmed_words": confirmed,
+        "verified_words": verified,
+        "memory_synced": synced,
+        "can_extend": (
+            state.get("version") == VERSION
+            and len(rows) < min(3 * SAMPLE_SIZE, state["domain"]["size"])
+            and time.time() < state.get("series_start", state["created"]) + ACTIVE_TTL
+        ),
+        "method": {
+            "version": VERSION,
+            "skill_version": state["skill_version"],
+            "description": "按词长和已复核状态分层抽样，正反向作答按同一词合并，区分猜选与主动跳过。",
+            "interval": "按抽样权重与有效样本量计算的近似模型参考范围，假设未知词的两次随机猜选相互独立。",
+        },
+    }
+
+
+def _completed_report(state):
+    result = state.get("result")
+    if not result:
+        return None
+    if "confirmation_correct" not in result:
+        result = _report(state, result["memory_synced"], result["verified_words"])
+    if result.get("can_extend") and time.time() >= state.get("series_start", state["created"]) + ACTIVE_TTL:
+        return {**result, "can_extend": False}
+    return result
+
+
 def _public(state):
     answered = len(state["answers"])
     done = state["status"] == "completed"
@@ -367,7 +528,7 @@ def _public(state):
         }
         if current
         else None,
-        "result": state.get("result"),
+        "result": _completed_report(state) if done else None,
     }
 
 
@@ -380,7 +541,7 @@ def _load(db, owner, assessment_id):
     return json.loads(row["state"])
 
 
-def start(owner: str, book: str, request_id: str):
+def start(owner: str, book: str, request_id: str, extend_id: str | None = None):
     _check_book(book)
     with database() as db:
         prior = db.execute(
@@ -389,7 +550,10 @@ def start(owner: str, book: str, request_id: str):
         if prior:
             if prior["book"] != book:
                 raise AssessmentError(409, "这次请求已经用于另一词库。")
-            return _public(json.loads(prior["state"]))
+            existing = json.loads(prior["state"])
+            if existing.get("extend_id") != extend_id:
+                raise AssessmentError(409, "这次请求已用于另一组快测。")
+            return _public(existing)
         _owner_capacity(db, owner)
         if (
             db.execute(
@@ -426,7 +590,28 @@ def start(owner: str, book: str, request_id: str):
         )
         catalog = load_catalog(book)
         rng = random.SystemRandom()
-        selected, strata = sample_plan(catalog["items"], verified, rng)
+        prior_samples = []
+        series_start = time.time()
+        version = skill_version()
+        if extend_id:
+            parent = _load(db, owner, extend_id)
+            latest_id = db.execute(
+                "SELECT id FROM assessments WHERE owner=? AND book=? ORDER BY updated DESC, rowid DESC LIMIT 1",
+                (owner, book),
+            ).fetchone()
+            if (
+                not latest_id or latest_id["id"] != extend_id or parent["book"] != book
+                or parent["status"] != "completed" or parent.get("version") != VERSION
+                or parent["revision"] != prefs["revision"] or parent["skill_version"] != version
+                or parent["domain"]["catalog_version"] != catalog["domain"]["catalog_version"]
+                or not _completed_report(parent).get("can_extend")
+            ):
+                raise AssessmentError(409, "这组快测已结束，请重新开始。")
+            prior_samples = _observations(parent)
+            series_start = parent["series_start"]
+            verified = set(parent["baseline"])
+        excluded = {item["en"] for item in prior_samples}
+        selected, strata = sample_plan(catalog["items"], verified, rng, excluded)
         questions = []
         for entry in selected:
             questions.append(
@@ -451,7 +636,12 @@ def start(owner: str, book: str, request_id: str):
             "answers": {},
             "responses": {},
             "confirmations_ready": False,
-            "skill_version": skill_version(),
+            "skill_version": version,
+            "version": VERSION,
+            "extend_id": extend_id,
+            "series_start": series_start,
+            "prior_samples": prior_samples,
+            "baseline": sorted(verified),
         }
         db.execute(
             "INSERT INTO assessments VALUES (?,?,?,?,?,?,?,?)",
@@ -485,8 +675,13 @@ def _sync(db, owner, state):
             "SELECT * FROM assessed_words WHERE owner=? AND book=? AND en=?",
             (owner, state["book"], question["en"]),
         ).fetchone()
-        successes = (row["successes"] if row else 0) + 1 if answer["correct"] else 0
-        sources = (json.loads(row["source_ids"]) if row else []) if answer["correct"] else []
+        keep = bool(row and row["verified"] and answer["correct"])
+        passed = answer["correct"] and question["kind"] == "confirmation" and any(
+            q["en"] == question["en"] and state["answers"][q["id"]]["correct"]
+            for q in state["questions"][:state["sample_size"]]
+        )
+        successes = 2 if keep or passed else int(answer["correct"])
+        sources = json.loads(row["source_ids"]) if row and (keep or passed) else []
         source = f"{state['id']}:{question['id']}"
         sources = (sources + [source])[-2:]
         db.execute(
@@ -562,23 +757,9 @@ def answer(owner: str, assessment_id: str, question_id: str, option_id: str | No
             state["status"] = "completed"
             state["completed_at"] = time.time()
             synced, verified = _sync(db, owner, state)
-            sampled = state["questions"][: state["sample_size"]]
-            state["result"] = {
-                **estimate(state["strata"], state["questions"], state["answers"]),
-                "domain": state["domain"],
-                "sample_size": state["sample_size"],
-                "correct": sum(state["answers"][q["id"]]["correct"] for q in sampled),
-                "unknown": sum(state["answers"][q["id"]]["option_id"] is None for q in sampled),
-                "confirmation_count": len(state["questions"]) - state["sample_size"],
-                "verified_words": verified,
-                "memory_synced": synced,
-                "method": {
-                    "version": VERSION,
-                    "skill_version": state["skill_version"],
-                    "description": "按当前词库位置与已验证分组随机抽样，以词条数加权；选对计一、选错扣三分之一、不知道计零，复核题不计入估计。",
-                    "interval": "95%有限总体超几何抽样区间，跨分组及正确/错误计数作Bonferroni校正；覆盖抽样波动，不包含猜测模型或题目效度误差。",
-                },
-            }
+            state["result"] = _report(state, synced, verified)
+            if _preferences(db, owner, state["book"])["revision"] != state["revision"]:
+                state["result"]["can_extend"] = False
         response = _public(state)
         state["responses"][question_id] = response
         db.execute(
@@ -616,13 +797,18 @@ def _memory(db, owner, book):
         ):
             state = json.loads(row["state"])
             if state["revision"] == prefs["revision"] and state["result"]["memory_synced"]:
-                result = state["result"]
+                result = _completed_report(state)
                 latest_estimate = {
                     "assessment_id": state["id"],
                     "book": book,
                     "domain": result["domain"],
                     "estimate": result["estimate"],
                     "sample_size": result["sample_size"],
+                    "correct": result["correct"],
+                    "unknown": result["unknown"],
+                    "confirmation_count": result["confirmation_count"],
+                    "confirmation_correct": result["confirmation_correct"],
+                    "confirmed_words": result["confirmed_words"],
                     "completed_at": state["completed_at"],
                 }
                 break
@@ -667,11 +853,14 @@ def latest(owner: str, book: str):
     _check_book(book)
     with database() as db:
         row = db.execute(
-            "SELECT state FROM assessments WHERE owner=? AND book=? ORDER BY updated DESC LIMIT 1",
+            "SELECT state FROM assessments WHERE owner=? AND book=? ORDER BY updated DESC, rowid DESC LIMIT 1",
             (owner, book),
         ).fetchone()
+        state = json.loads(row["state"]) if row else None
+        if state and state["status"] == "completed" and state["revision"] != _preferences(db, owner, book)["revision"]:
+            state = None
         return {
-            "assessment": _public(json.loads(row["state"])) if row else None,
+            "assessment": _public(state) if state else None,
             "memory": _memory(db, owner, book),
         }
 
@@ -705,5 +894,5 @@ def memory_summary(owner: str | None, book: str) -> dict:
         "verified_count": data["verified_count"],
         "verified_words": [word["en"] for word in data["verified_words"]],
         "latest_estimate": data["latest_estimate"],
-        "instruction": "估计只适用于所列当前CET词库及词义选择任务。选词仅跳过verified_words中的具体词；不要把估计量当作已掌握词清单或官方大纲覆盖数。",
+        "instruction": "估计只适用于当前词库的词义辨认。证据不足时只报告答对和反向复核数，不推算总量。选词仅跳过verified_words中的具体词；不要把估计量当作已掌握词清单或官方大纲覆盖数。",
     }

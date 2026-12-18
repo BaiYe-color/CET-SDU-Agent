@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import TeachingExplanation from '@/components/TeachingExplanation.vue'
+import { vocabularyPrompt, vocabularyReview } from '@/utils/vocabularyTeaching'
 import { trackLearning } from '@/utils/learningTrail'
 import { activityKey } from '@/utils/trainingTarget'
 import { DictionaryService } from '@/api/api';
@@ -348,6 +349,7 @@ const blankPositions = ref<number[]>([])
 const filledBlanks = ref(0)
 const answerVisible = ref(false)
 let usedAnswerHint = false
+let firstMissed: number | undefined
 let spellingId = activityKey()
 const lastWordReviewSaved = ref(false)
 const nextBlankIndex = computed<number | undefined>(() => blankPositions.value[filledBlanks.value])
@@ -368,6 +370,7 @@ function resetSpelling() {
   filledBlanks.value = 0
   answerVisible.value = false
   usedAnswerHint = false
+  firstMissed = undefined
   needsRetry.value = false
   lastWordReviewSaved.value = false
   state.wordHadError = false
@@ -424,6 +427,17 @@ const localMeaning = computed(() => {
 })
 const currentMeaning = computed(() => localMeaning.value || currentExplain.value?.mean_cn?.trim() || '')
 const showExamples = computed(() => state.reviewType === '0' || state.reviewSentence)
+const spellingCue = computed(() => {
+  const index = requestedWord.value ? undefined : state.current
+  if (!spellingComplete.value) {
+    return vocabularyPrompt({ text: currentMeaning.value, exercise: 'spelling', blank: nextBlankIndex.value, index })
+  }
+  return vocabularyReview({
+    word: currentWord.value, meaning: currentMeaning.value, exercise: 'spelling', index,
+    example: showExamples.value ? currentExplain.value?.sentence : undefined,
+    missed: firstMissed, assisted: usedAnswerHint || blankPositions.value.length < wordLetters.value.length,
+  })
+})
 const showWordDetails = computed(() => {
   const explanation = currentExplain.value
   return spellingComplete.value && explanation && Boolean(
@@ -503,6 +517,7 @@ const handleKeyPress = (event: Partial<KeyboardEvent> & { key: string }, source?
   const index = nextBlankIndex.value;
   if (index === undefined || !/^[a-z]$/.test(letter)) return;
   if (letter !== wordLetters.value[index].toLowerCase()) {
+    firstMissed ??= index
     needsRetry.value = true;
     state.wordHadError = true;
     showTypingFeedback(index, letter, 'wrong', source);
@@ -686,6 +701,7 @@ onUnmounted(() => {
         <p v-else class="word-meaning meaning-unavailable">
           {{ localWordLoading || currentExplainStatus === 'loading' ? '正在加载中文释义…' : '暂无中文释义' }}
         </p>
+        <p v-if="spellingCue" class="spelling-cue">{{ spellingCue }}</p>
         <div class="word-answer">
           <button
             type="button"
@@ -707,7 +723,7 @@ onUnmounted(() => {
           </svg>
           {{ spellingComplete ? '已补全' : needsRetry ? '字母不对，再试一次' : '从左到右补全空格' }}
         </span>
-        <span><kbd>Space</kbd> 听发音</span><span><kbd>Enter</kbd> 下一个</span>
+        <span><kbd>Space</kbd> 发音</span><span><kbd>Enter</kbd> 下一词</span>
       </p>
       <div class="skill-row">
         <input
@@ -715,7 +731,7 @@ onUnmounted(() => {
           v-model="currentSkill"
           type="text"
           class="skill-input"
-          :placeholder="state.skillFocus ? '记录下自己的速记方法，60 字内…' : '备注·速记方法'"
+          :placeholder="state.skillFocus ? '速记方法（限 60 字）' : '备注·速记方法'"
           maxlength="60"
           @focus="state.skillFocus = true"
           @blur="state.skillFocus = false"
@@ -730,7 +746,10 @@ onUnmounted(() => {
       <template v-if="showWordDetails && currentExplain">
         <div v-if="currentExplain.mean_en" class="explain-row clickable" @click="handleClickSentence(currentExplain.mean_en)">
           <span class="explain-label">英文</span>
-          <span class="explain-value muted"><TeachingExplanation :text="currentExplain.mean_en" question="结合例句，你会怎样用英文解释这个词？" /></span>
+          <span class="explain-value muted"><TeachingExplanation
+            category="词汇" phase="after" :material="currentWord" :show-method="false"
+            :text="currentExplain.mean_en" :question="`怎样用英文解释 ${currentWord}？`"
+          /></span>
         </div>
         <div v-if="currentExplain.word_etyma && showExamples" class="explain-row">
           <span class="explain-label">词根</span>
@@ -753,7 +772,7 @@ onUnmounted(() => {
         <button type="button" class="btn ghost sm" @click="markCurrentMastered" :disabled="state.markedCurrent">
           {{ state.markedCurrent ? '✓ 已标记' : '标记为已掌握' }}
         </button>
-        <span class="mark-hint">已掌握的词下次不再出现在这个 list</span>
+        <span class="mark-hint">下次练习跳过此词</span>
       </div>
     </section>
 
@@ -996,6 +1015,7 @@ onUnmounted(() => {
   padding-top: 12px;
   border-top: 1px dashed var(--cet-line);
 }
+.spelling-cue { margin: 0; max-width: 100%; text-align: center; overflow-wrap: anywhere; color: var(--cet-brand-deep); font-size: 14px; line-height: 1.55; }
 .mark-hint { color: var(--cet-muted); font-size: 11px; }
 .explain-hint {
   text-align: center;

@@ -326,14 +326,12 @@ onUnmounted(() => {
       </div>
 
       <form class="phrase-form" lang="zh-CN" @submit.prevent="checkAnswer">
-        <p id="phrase-input-hint" class="phrase-input-hint">直接打字或点横线开始，一词一线。空格换格，回车检查。</p>
         <div
           ref="answerRow"
           class="phrase-answers"
           :style="{ '--longest-word': longestWordLength }"
           role="group"
           aria-label="英文拼写"
-          aria-describedby="phrase-input-hint"
         >
           <button
             v-for="(word, index) in answers"
@@ -356,7 +354,6 @@ onUnmounted(() => {
             ref="keyboardInput"
             class="phrase-keyboard-input"
             :aria-label="`拼写第 ${activeIndex + 1} 个单词`"
-            aria-describedby="phrase-input-hint"
             :aria-invalid="marks[activeIndex] === false ? true : undefined"
             :readonly="result === 'correct' || busy"
             type="text"

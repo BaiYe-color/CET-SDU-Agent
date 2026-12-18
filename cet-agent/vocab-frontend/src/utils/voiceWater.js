@@ -3,6 +3,17 @@ const cx = (cols - 1) / 2, cy = (rows - 1) / 2
 const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x))
 const mix = (a, b, rate) => a + (b - a) * (1 - Math.exp(-rate * step))
 
+export function waterLevel(frame) {
+  const rms = frame?.rms
+  if (!Number.isFinite(rms) || !Number.isFinite(frame.level) || frame.level <= 0) return 0
+  const pitched = Number.isFinite(frame.pitch) && frame.pitch >= 70 && frame.pitch <= 1000
+  const floor = pitched ? .0045 : .011
+  if (rms <= floor) return 0
+  const gain = clamp((rms - floor) / floor)
+  const level = clamp(frame.level) * gain * gain * (3 - 2 * gain)
+  return level >= .015 ? level : 0
+}
+
 export function createWater() {
   const size = cols * rows
   const height = new Float32Array(size)
@@ -18,7 +29,7 @@ export function createWater() {
 
   const drop = { lift: 0, lean: 0, level: 0, tone: 0, stretch: 0, splash: 0, age: 1 }
   let velocity = 0, twist = 0, phase = 0, previous = 0, budget = 0, brightness = 0
-  let running = false, checks = 0, attack = 0
+  let running = false, quiet = 0, attack = 0
 
   function push(x0, y0, radius, force) {
     const spread = radius * radius
@@ -30,7 +41,7 @@ export function createWater() {
     }
   }
 
-  function propagate() {
+  function propagate(retention) {
     for (let y = 1; y < rows - 1; y++) {
       const i = y * cols
       height[i] = height[i + 1]
@@ -55,7 +66,10 @@ export function createWater() {
     const old = speed
     speed = next
     next = old
-    for (let i = cols; i < size - cols; i++) height[i] += speed[i]
+    for (let i = cols; i < size - cols; i++) {
+      height[i] = (height[i] + speed[i]) * retention
+      speed[i] *= retention
+    }
   }
 
   function settled() {
@@ -69,38 +83,50 @@ export function createWater() {
   }
 
   function advance(frame, seconds) {
-    const intensity = clamp((frame?.level || 0) - .004) ** .9
-    if (intensity > .002) running = true
-    if (!running) return false
+    const intensity = waterLevel(frame) ** .9
+    if (!intensity && !running) return false
+    if (!Number.isFinite(seconds) || seconds <= 0) return false
+    running = true
     let energy = 0, moment = 0
-    if (frame?.bands?.length > 1) {
+    if (intensity && frame.bands?.length > 1) {
       for (let i = 0; i < frame.bands.length; i++) {
-        energy += frame.bands[i]
-        moment += i * frame.bands[i]
+        const value = frame.bands[i]
+        if (!Number.isFinite(value) || value <= 0) continue
+        energy += value
+        moment += i * value
       }
     }
     const spectral = energy > .01 ? moment / (energy * (frame.bands.length - 1)) : 0
-    const tone = frame?.pitch ? clamp(Math.log2(frame.pitch / 85) / 2.45) : clamp(spectral * .8)
+    let tone = 0
+    if (intensity) {
+      const pitch = frame.pitch
+      const peak = Number.isFinite(frame.peakHz) && frame.peakHz > 0 ? frame.peakHz : frame.centroid
+      if (Number.isFinite(pitch) && pitch >= 55 && pitch <= 1000) tone = clamp(Math.log2(pitch / 55) / 4.2)
+      else if (Number.isFinite(peak) && peak > 0) tone = clamp(Math.log2(peak / 55) / 7.6)
+      else tone = clamp(spectral * .8)
+    }
     budget += Math.min(.125, seconds)
+    if (budget < step) return false
     while (budget >= step) {
       budget -= step
+      quiet = intensity ? 0 : quiet + step
       const impulse = Math.max(0, intensity - previous)
       previous = intensity
       attack = attack * .9 + impulse
       drop.level = mix(drop.level, intensity, intensity > drop.level ? 48 : 12)
-      drop.tone = mix(drop.tone, tone, intensity > .002 ? 19 : .9)
+      drop.tone = mix(drop.tone, tone, intensity ? 19 : 7)
       brightness = mix(brightness, spectral, 15)
       velocity += step * (270 * (drop.level - drop.lift) - 12 * velocity) + impulse * 6.7
       drop.lift += velocity * step
       twist += step * (179 * (drop.level * (drop.tone * 2 - 1) - drop.lean) - 11 * twist)
       drop.lean += twist * step
       drop.age += step
-      if (attack > .18 && drop.age > .48) {
+      if (intensity && attack > .18 && drop.age > .48) {
         drop.age = 0
         drop.splash = 0
       }
       if (drop.age < .085) drop.splash = Math.max(drop.splash, attack)
-      if (intensity > .002) {
+      if (intensity) {
         phase += step * (1.85 + 3.8 * drop.tone) * Math.PI * 2
         const dx = 4.7 * drop.lean, dy = 2.1 * (brightness - .25)
         const drive = drop.level * (.065 + .047 * drop.tone) * Math.sin(phase) + velocity * .004
@@ -110,13 +136,10 @@ export function createWater() {
         if (impulse > .01) push(cx + (brightness - .35) * 39, cy - 5 + 6 * Math.cos(phase), 2.3, impulse * .75)
       }
       drop.stretch = mix(drop.stretch, clamp(velocity * .035 + .12 * drop.level * Math.cos(phase), -.31, .39), 28)
-      propagate()
-      if (++checks >= 24) {
-        checks = 0
-        if (intensity <= .002 && settled()) {
-          reset()
-          break
-        }
+      propagate(quiet ? Math.exp(-(3 + 11 * quiet) * step) : 1)
+      if (quiet >= 1.1 || (quiet > .35 && settled())) {
+        reset()
+        break
       }
     }
     return true
@@ -129,7 +152,7 @@ export function createWater() {
     running = false
     drop.lift = drop.lean = drop.level = drop.tone = drop.stretch = drop.splash = 0
     drop.age = 1
-    velocity = twist = phase = previous = budget = brightness = checks = attack = 0
+    velocity = twist = phase = previous = budget = brightness = quiet = attack = 0
   }
 
   return { height, drop, advance, cols, rows, reset, get moving() { return running } }

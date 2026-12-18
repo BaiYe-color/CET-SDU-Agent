@@ -1,0 +1,95 @@
+[
+  {
+    "module": "writing",
+    "section": "writing",
+    "title": "命题方法 · 观点与论证",
+    "keywords": "校园 科技 社会 教育 independence argumentative 议论文",
+    "text": "从具体的选择或利弊冲突出发，让考生明确立场并解释理由。检查题目是否容许不同观点，是否可以用身边经历或可验证的观察展开。"
+  },
+  {
+    "module": "writing",
+    "section": "writing",
+    "title": "命题方法 · 应用文交际任务",
+    "keywords": "倡议书 书信 建议 letter email proposal notice 志愿",
+    "text": "先明确写给谁、希望对方做什么，再安排场景、限制条件和预期回应。把任务要求写进题面，给考生保留选择措辞与理由的空间。"
+  },
+  {
+    "module": "translation",
+    "section": "translation",
+    "title": "翻译训练 · 主干与修饰",
+    "keywords": "定语 句法 长难句 降级 翻译 漏译 逻辑",
+    "text": "先圈定主语、动作与对象，再复核时间、范围和因果。长定语可拆成后置修饰或独立分句。难词用熟词解释后，再检查限定信息是否仍然完整。"
+  },
+  {
+    "module": "translation",
+    "section": "translation",
+    "title": "翻译训练 · 文化概念",
+    "keywords": "文化 历史 非遗 民俗 景点 旅游 heritage",
+    "text": "文化概念先写类别，再补用途或特点。专名、时间和数量在各句间保持一致，涉及历史沿革时要保留变化前后的时间关系。"
+  },
+  {
+    "module": "listening",
+    "section": "conversation",
+    "title": "长对话 · 意图与修正",
+    "keywords": "长对话 转折 建议 原计划 时间 地点 interview",
+    "text": "先区分两位说话人的目的与限制，留意旧计划、修正理由和最后决定。把只符合其中一人或只符合改变前安排的说法作为干扰。"
+  },
+  {
+    "module": "listening",
+    "section": "passage",
+    "title": "听力篇章 · 因果与例子",
+    "keywords": "原因 结果 案例 细节 观点 purpose passage",
+    "text": "把话题、主要解释、例子与结论分别定位。细节题核对事件和对象，主旨题检查能否覆盖例子之外的结论。"
+  },
+  {
+    "module": "listening",
+    "section": "recording",
+    "title": "讲座 · 研究与推论",
+    "keywords": "讲座 研究 观点 假设 科研 conclusion",
+    "text": "按研究问题、观察和结论串联信息，区分讲者转述和本人立场。用扩大样本范围、把相关说成因果的表述测试推理。",
+    "level": "cet6"
+  },
+  {
+    "module": "listening",
+    "section": "news",
+    "title": "新闻 · 事件与影响",
+    "keywords": "新闻 地点 事件 时间 news",
+    "text": "先听事件主体和动作，再核对发生时间、地点和后续影响。区分已发生的事实与尚在计划中的措施。",
+    "level": "cet4"
+  },
+  {
+    "module": "reading",
+    "section": "paragraph_matching",
+    "title": "段落匹配 · 双线定位",
+    "keywords": "匹配 同义替换 关键词 证据",
+    "text": "先圈专名、数字等可扫读的定位词，再用动作、因果或范围作第二条线索。多个段落包含相同名词时，逐一核对谓语与限定条件。"
+  },
+  {
+    "module": "reading",
+    "section": "careful_reading",
+    "title": "仔细阅读 · 证据与干扰",
+    "keywords": "干扰项 同义替换 语气 证据 scope inference",
+    "text": "将题干对象和选项结论对应到原文，检查限定词、否定和因果方向。干扰项可保留相同话题词，仅改变范围或主体，让作答依据落到句意上。"
+  },
+  {
+    "module": "reading",
+    "section": "banked_cloze",
+    "title": "选词填空 · 局部与篇章",
+    "keywords": "词性 空格 搭配 语法 指代 动词",
+    "text": "用冠词、介词、助动词与句子主干约束词性，再核对固定搭配和上下文极性。最后代回全文，检查一词多用与词形冲突。"
+  },
+  {
+    "module": "vocab",
+    "section": "",
+    "title": "词汇训练 · 主动回忆",
+    "keywords": "单词 背词 记忆 遗忘 词汇 复习",
+    "text": "先在无提示下回忆拼写或词义，再对照近义词的搭配和语境。换一句话做延迟复测，独立答对才作为新证据。"
+  },
+  {
+    "module": "study_plan",
+    "section": "",
+    "title": "备考计划 · 时间分配",
+    "keywords": "复习 复测 计划 学习 时间 冲刺",
+    "text": "先给易遗忘内容留出短时复测，再把连续时间分给需要完整篇章的听读任务。每次只调整一个训练重点，并用新材料的首答检查进展。"
+  }
+]

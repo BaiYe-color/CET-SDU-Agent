@@ -3,6 +3,8 @@ import { computed, nextTick, ref, watch, inject, defineAsyncComponent } from 'vu
 import RhineIcon from '@/components/RhineIcon.vue'
 import TopNav from '@/components/TopNav.vue'
 import { dateLabel, modes, usePractice } from './translation/practice'
+import { translationMethod } from './translation/translationMethod'
+import { methodFor } from '@/composables/teaching'
 
 import { takeSubmission } from '@/composables/examTransfer'
 import { routerKey } from 'vue-router'
@@ -27,6 +29,19 @@ const score = computed(() => {
   return f ? f.meaning + f.vocabulary + f.grammar + f.flow : 0
 })
 const example = computed(() => topic.value.sentences.find(line => line.zh.includes(question.value.zh)))
+const selectedMethod = computed(() => methodFor('翻译'))
+const methodNote = computed(() => {
+  if (running.value || !(item.value.hints || item.value.revealed) || !selectedMethod.value) return
+  const submitted = last.value?.answer === item.value.draft.trim() ? last.value : undefined
+  return translationMethod({
+    zh: question.value.zh,
+    term: isTerm.value,
+    context: isTerm.value ? example.value?.zh : undefined,
+    focus: [...topic.value.sentences.map(s => s.focus || ''), ...topic.value.terms.map(t => t.zh)],
+    answer: submitted?.answer,
+    changes: submitted?.feedback?.changes,
+  })
+})
 const starred = computed(() => questions.value.flatMap((_,i) => itemAt(i)?.stars ? [i] : []))
 const rows = computed(() => questions.value.map((q,i) => ({q,i,e:itemAt(i)})).filter(row => !savedOnly.value || row.e?.stars))
 const next = computed(() => {
@@ -201,13 +216,12 @@ watch(() => router?.currentRoute.value.query.train, train => {
         <b>时政热点 <span class="mono"> / 近 7 天</span></b>
         <button class="tr-link" @click="closeSearch">{{ busy ? '取消' : '收起' }}</button>
       </div>
-      <p v-if="busy==='search'" role="status">正在联网读取中国新闻网的时政、要闻和财经报道，由 AI 提炼一个练习主题…</p>
+      <p v-if="busy==='search'" role="status">正在检索中国新闻网…</p>
       <template v-else-if="news">
         <h2>{{ news.topic }}</h2>
         <a class="rl-action" :href="news.source.url" target="_blank" rel="noopener noreferrer">中国新闻网 · {{ news.source.date }}　{{ news.source.title }}</a>
         <p v-if="busy==='generate'" role="status">正在生成并校验热词、句子和段落…</p>
         <div v-else class="tr-actions">
-          <p>AI 将根据报道标题和摘要生成当前级别的三种练习。</p>
           <button @click="search">换一个</button>
           <button class="tr-primary" @click="generate(news)">生成专题</button>
         </div>
@@ -225,7 +239,7 @@ watch(() => router?.currentRoute.value.query.train, train => {
         <textarea v-model="material" :disabled="!!busy" rows="3" maxlength="2400" placeholder="粘贴新闻摘要、事实或考点。生成时不会联网核实材料。" />
       </label>
       <div class="tr-actions">
-        <p>主题与材料将发送至文本模型，生成 6 个热词、逐句练习和 1 篇{{ levelName }}段落。</p>
+        <p>主题与材料将发送至文本模型。</p>
         <button v-if="busy === 'generate'" type="button" @click="cancel">取消生成</button>
         <button v-else class="tr-primary" type="submit" :disabled="!topicInput.trim() || !!busy">AI 生成专题</button>
       </div>
@@ -259,7 +273,7 @@ watch(() => router?.currentRoute.value.query.train, train => {
             <div class="tr-kicker">{{ isTerm ? '中文热词' : isPassage ? '中文原文' : '待译原句' }} <span v-if="isPassage" class="mono"> / {{ chars }} 字</span></div>
             <h2 :class="{ 'tr-word': isTerm }">{{ question.zh }}</h2>
             <p v-if="isTerm" class="tr-context">在「{{ topic.topic }}」语境中，如何用英语表达？</p>
-            <p v-if="isPassage" class="tr-context">{{ topic.paper ? '中文取自原卷第 ' + topic.paper.page + ' 页，英文译法仅供学习参考。' : '正文由本专题的逐句练习组成。' }}<template v-if="running">离开页面后仍会计时，到时自动交卷。</template></p>
+            <p v-if="isPassage && (topic.paper || running)" class="tr-context"><template v-if="topic.paper">原卷第 {{ topic.paper.page }} 页 · 英文为教学参考。</template><template v-if="running">离开页面后仍会计时，到时自动交卷。</template></p>
           </div>
           <form class="tr-compose" @submit.prevent="checkAnswer()">
             <div class="tr-label">
@@ -267,13 +281,14 @@ watch(() => router?.currentRoute.value.query.train, train => {
               <span class="mono">{{ words }} {{ words === 1 ? 'word' : 'words' }}</span>
             </div>
             <input v-if="isTerm" id="tr-answer" v-model="item.draft" type="text" lang="en" spellcheck="false" autocomplete="off" maxlength="200" :readonly="item.submitted" placeholder="输入英文单词或短语">
-            <textarea v-else id="tr-answer" v-model="item.draft" lang="en" :spellcheck="!running" :rows="isPassage ? 10 : 4" maxlength="3500" :readonly="item.submitted" placeholder="在这里写下你的英文译文…" />
-            <div v-if="item.hints && !item.submitted" class="tr-hints">
+            <textarea v-else id="tr-answer" v-model="item.draft" lang="en" :spellcheck="!running" :rows="isPassage ? 10 : 4" maxlength="3500" :readonly="item.submitted" placeholder="英文译文" />
+            <div v-if="item.hints && !item.submitted && !running" class="tr-hints">
+              <p v-if="methodNote && !item.revealed" class="tr-method"><strong>{{ methodNote.title }}</strong> {{ methodNote.text }}</p>
               <p v-for="(hint,i) in hints.slice(0,item.hints)" :key="i">提示 {{ i+1 }}　{{ hint }}</p>
             </div>
             <div v-if="!item.submitted && !item.revealed" class="tr-actions">
               <template v-if="!running">
-                <button type="button" :disabled="item.hints >= hints.length" @click="hint">提示 {{ item.hints }}/{{ hints.length }}</button>
+                <button type="button" :disabled="item.hints >= hints.length" @click="hint">{{ selectedMethod && !item.hints ? selectedMethod.title + ' · ' : '' }}提示 {{ item.hints }}/{{ hints.length }}</button>
                 <button type="button" class="tr-link" @click="reveal(); scrollSolution()">{{ isTerm ? '查看释义' : '查看参考' }}</button>
               </template>
               <button v-else type="button" @click="ask('finish')">结束计时</button>
@@ -292,6 +307,7 @@ watch(() => router?.currentRoute.value.query.train, train => {
             <span v-if="item.submitted && last">{{ last.assisted ? '辅助 / 重练' : '独立作答' }}</span>
           </div>
           <p v-if="item.expired" role="status">计时已结束，已保留作答内容。</p>
+          <p v-if="methodNote && !feedback" class="tr-method"><strong>{{ methodNote.title }}</strong> {{ methodNote.text }}</p>
           <div class="tr-reference">
             <h3>{{ topic.paper ? '教学参考译文' : '参考译文' }}</h3>
             <button v-if="isPassage && item.submitted && !running" type="button" class="tr-tree-action" :disabled="!!busy" @click="openTree(true)">
@@ -317,13 +333,12 @@ watch(() => router?.currentRoute.value.query.train, train => {
             <header class="tr-label"><b>AI 批改</b><strong v-if="isPassage">模拟评分 {{ score }} / 15</strong></header>
             <p v-if="isPassage">信息 {{ feedback.meaning }}/6　用词 {{ feedback.vocabulary }}/3　语法 {{ feedback.grammar }}/3　衔接 {{ feedback.flow }}/3</p>
             <p>{{ feedback.summary }}</p>
+            <p v-if="methodNote" class="tr-method"><strong>{{ methodNote.title }}</strong> {{ methodNote.text }}</p>
             <div v-for="(c,i) in feedback.changes" :key="i" class="tr-change">
               <b>{{ c.kind }}</b> {{ c.quote || '遗漏信息' }}　建议改为 {{ c.suggestion }}<p>{{ c.reason }}</p>
             </div>
             <b>建议改译</b><p lang="en">{{ feedback.improved }}</p>
-            <small>AI 反馈仅供练习，不计入考试成绩。</small>
-            <p class="tr-context" v-if="feedback.recorded">批改已关联本次练习。仅独立首答纳入统计。 <a class="rl-action" href="#/progress?tab=profile&metric=translation">查看翻译画像</a></p>
-            <p class="tr-context" v-else>本次批改仅在本机显示，未关联学习轨迹。</p>
+            <p class="tr-context" v-if="feedback.recorded"><a class="rl-action" href="#/progress?tab=profile&metric=translation">查看翻译画像</a></p>
           </section>
           <div class="tr-actions">
             <button v-if="item.submitted" @click="retry(); focusBoard()">重新翻译</button>
@@ -331,15 +346,10 @@ watch(() => router?.currentRoute.value.query.train, train => {
             <button v-else class="tr-primary" @click="advance">{{ next != null ? '下一题' : isTerm ? '进入逐句训练' : '进入段落实战' }}</button>
           </div>
         </section>
-        <footer class="tr-footer">
-          <span>
-            <svg class="tr-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v11H4zM7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg>
-            {{ saveFailed ? '本次会话暂存' : '草稿与译文保存在本机浏览器' }}
-          </span>
-          <button v-if="item.attempts.length && !running" class="tr-link" :aria-expanded="history" @click="history=!history">{{ history ? '收起' : '查看' }}本题记录 ({{ item.attempts.length }})</button>
+        <footer v-if="item.attempts.length && !running" class="tr-footer">
+          <button class="tr-link" :aria-expanded="history" @click="history=!history">{{ history ? '收起' : '查看' }}本题记录 ({{ item.attempts.length }})</button>
         </footer>
         <div v-if="history && !running" class="tr-history">
-          <p>保留首译和最近五次提交。</p>
           <article v-for="(a,i) in item.attempts" :key="a.at">
             <b>{{ i ? '重译' : '首译' }} · {{ dateLabel(a.at) }} · {{ a.assisted ? '辅助 / 重练' : '独立' }}{{ a.timed ? ' · 限时' : '' }}</b>
             <p lang="en">{{ a.answer }}</p>
@@ -359,7 +369,7 @@ watch(() => router?.currentRoute.value.query.train, train => {
           <span class="mono">{{ sequence(i+1) }}</span><span>{{ q.zh }}</span>
           <small>{{ e?.stars ? '★ ' : '' }}{{ e?.attempts.length ? '已练' : e?.draft ? '草稿' : e?.revealed ? '已看' : '未练' }}</small>
         </button>
-        <p v-if="!rows.length">本专题还没有收藏。点击题目旁的星号即可收藏。</p>
+        <p v-if="!rows.length">暂无收藏。</p>
         <button v-if="completed === questions.length" class="tr-link tr-continue" @click="selectMode(isTerm ? 'sentence' : 'passage', true); focusBoard()">{{ isTerm ? '进入逐句训练' : '进入段落实战' }}</button>
       </aside>
     </div>
@@ -376,3 +386,8 @@ watch(() => router?.currentRoute.value.query.train, train => {
 </template>
 
 <style scoped src="./translation/translation.css"></style>
+<style scoped>
+.tr-method { overflow-wrap: anywhere; line-height: 1.7; }
+.tr-method strong { margin-inline-end: 6px; color: var(--rl-link); font-weight: 600; }
+.tr-solution .tr-method { border-inline-start: 3px solid var(--rl-link); padding-inline-start: 12px; margin-block: 14px; }
+</style>

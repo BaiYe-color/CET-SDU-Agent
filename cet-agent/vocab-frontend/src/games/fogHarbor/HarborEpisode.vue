@@ -20,7 +20,6 @@ import {
 import type { Book } from '@/composables/vocabSession'
 import audioManager from '@/utils/audio'
 import { fetchSavedWords } from '@/api/savedWords'
-import { reviewGap } from '@/utils/practiceReview'
 import { definitions, isHarborWord, type HarborWord } from './content'
 import { investigation } from './investigation'
 import { broadcasts } from './broadcasts'
@@ -320,10 +319,10 @@ function hint() {
           </div>
           <span class="wharf-caption" v-if="!step.solved && step.seen.length < cluesNeeded">{{
             trail.index === 0
-              ? '问问 Noah 或查看寄存单，点英文下划线查词。'
+              ? '问问 Noah 或查看寄存单。'
               : '还需查看 ' +
                 (cluesNeeded - step.seen.length) +
-                ' 条线索，点选上方未打勾的线索继续调查。'
+                ' 条线索。'
           }}</span>
         </template>
         <template v-else-if="'recording' in chapter">
@@ -352,7 +351,7 @@ function hint() {
           </HarborRadio>
           <div v-if="!step.solved && !step.heard && !step.assisted" class="wharf-radio-wait">
             <div class="wharf-question">{{ chapter.question }}</div>
-            <span class="wharf-caption">听完这段广播即可操作。也可以查看英文原文辅助作答。</span>
+            <span class="wharf-caption">听完广播或查看原文后作答。</span>
           </div>
         </template>
         <template
@@ -409,18 +408,8 @@ function hint() {
         <div class="wharf-english" lang="en">
           “That last piece almost stayed on the other side of the harbor. This one’s for you.” — Mia
         </div>
-        <div class="wharf-recap">
-          <div class="wharf-line" v-for="(line, i) in stats" :key="i">
-            <b>{{ challenges[i] }}</b
-            ><span
-              >一次成功 {{ line.first }} / {{ chapterCount }} ·
-              {{ i === 0 ? '看提示' : '借助原文或提示' }} {{ line.help }} 节</span
-            >
-          </div>
-        </div>
         <div class="wharf-buttons">
           <button class="wharf-primary" @click="newRound"><RefreshRight />再玩一轮</button>
-          <span class="wharf-caption">下一轮会换调查线索和广播任务。</span>
         </div>
       </section>
       <footer class="wharf-foot">
@@ -448,10 +437,7 @@ function hint() {
         </div>
       </div>
       <div v-if="logOpen" class="wharf-log">
-        <span
-          >查过的词会留在这里，过
-          {{ reviewGap }} 节再用原句回顾。点击「加入生词本」可在词汇页复习。</span
-        >
+          <span v-if="!game.notes.length">暂无查词记录。</span>
         <div v-for="note in game.notes" :key="note.word" class="wharf-note">
           <div class="wharf-row">
             <button

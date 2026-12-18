@@ -1,7 +1,7 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { motionAllowed } from '@/composables/studyMotion'
-import { createWater } from '../utils/voiceWater.js'
+import { createWater, waterLevel } from '../utils/voiceWater.js'
 import { waterRenderer } from '../utils/waterRenderer.js'
 
 const props = defineProps({
@@ -12,44 +12,68 @@ const props = defineProps({
   level: Number
 })
 const canvas = ref()
-const hz = computed(() => props.active && props.pitch > 0 ? Math.round(props.pitch) : '—')
-const volume = computed(() => props.active && Number.isFinite(props.level) ? Math.round(props.level * 100) : '—')
-let observer, surface, water, motion, frame = 0, last = 0
+const hz = ref('—')
+const volume = ref('—')
+let observer, surface, water, motion, frame = 0, poll = 0, last = 0, sized = false
 
 function resize() {
   const el = canvas.value
-  if (!el) return
+  if (!el || !surface) return
   const d = Math.min(window.devicePixelRatio || 1, 1.75, 1200 / Math.max(1, el.clientWidth))
-  el.width = Math.max(1, Math.round(el.clientWidth * d))
-  el.height = Math.max(1, Math.round(el.clientHeight * d))
+  const width = Math.max(1, Math.round(el.clientWidth * d))
+  const height = Math.max(1, Math.round(el.clientHeight * d))
+  if (sized && el.width === width && el.height === height) return
+  sized = true
+  el.width = width
+  el.height = height
   surface.draw()
 }
 
+function stop() {
+  cancelAnimationFrame(frame)
+  clearTimeout(poll)
+  frame = poll = last = 0
+}
+
 function paint(now) {
-  frame = 0
-  if (document.hidden) return
+  frame = poll = 0
+  if (!surface || props.paused || document.hidden) return
   const dt = last ? (now - last) / 1000 : 1 / 60
-  if (dt >= .013) {
-    last = now
-    const input = props.active ? props.signal?.read() : null
-    const live = input && props.signal.status === 'live'
-    if (water.advance(live ? input : null, dt)) surface.draw()
+  if (dt < .013) {
+    frame = requestAnimationFrame(paint)
+    return
   }
-  if (props.active || water.moving) frame = requestAnimationFrame(paint)
+  const signal = props.active ? props.signal : null
+  const sample = signal?.read()
+  const input = signal?.status === 'live' ? sample : null
+  const level = waterLevel(input)
+  const pitch = level && input.pitch
+  hz.value = Number.isFinite(pitch) && pitch >= 55 && pitch <= 1000 ? Math.round(pitch) : '—'
+  volume.value = props.active ? Math.round(level * 100) : '—'
+  if (motionAllowed.value && !motion?.matches) {
+    if (water.advance(level ? input : null, dt)) surface.draw()
+    if (water.moving) {
+      last = now
+      frame = requestAnimationFrame(paint)
+      return
+    }
+  }
+  last = 0
+  if (signal) poll = window.setTimeout(() => paint(performance.now()), 40)
 }
 
 function run() {
-  cancelAnimationFrame(frame)
-  last = 0
+  stop()
   if (!surface) return
-  if (props.paused || !motionAllowed.value || motion?.matches || document.hidden) {
+  hz.value = volume.value = '—'
+  if (props.paused || document.hidden || !motionAllowed.value || motion?.matches) {
     if (water.moving) {
       water.reset()
       surface.draw()
     }
-  } else if (props.active || water.moving) {
-    frame = requestAnimationFrame(paint)
+    if (props.paused || document.hidden) return
   }
+  if (props.active || water.moving) paint(performance.now())
 }
 
 onMounted(() => {
@@ -67,9 +91,10 @@ onMounted(() => {
 })
 watch(() => [props.signal, props.active, props.paused, motionAllowed.value], run)
 onBeforeUnmount(() => {
-  cancelAnimationFrame(frame)
+  stop()
   observer?.disconnect()
   surface?.dispose()
+  surface = null
   motion?.removeEventListener?.('change', run)
   document.removeEventListener('visibilitychange', run)
 })
@@ -97,6 +122,14 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.voice-aurora,
+.voice-aurora::before,
+.voice-aurora::after,
+.voice-aurora :deep(*) {
+  animation: none !important;
+  transition: none !important;
+}
+
 .voice-aurora {
   position: relative;
   width: 100%;

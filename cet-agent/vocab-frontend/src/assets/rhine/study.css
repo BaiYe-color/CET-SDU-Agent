@@ -118,12 +118,12 @@ html[data-rhine] #app :is(.vocab-tab,.daily-word-row,.word-card,.lis-passage-ite
   transform: none !important;
   border-color: var(--rl-orange) !important;
 }
-html[data-rhine] #app :is(.vqa-primary,.exam-page .primary-btn,.reading-page .coach-link,.reading-page .submit-reading,.lis-submit-btn,.lis-panel-send,.phrase-btn.primary,main.coach .next) {
+html[data-rhine] #app :is(.vqa-primary,.exam-page .primary-btn,.reading-page .submit-reading,.lis-submit-btn,.lis-panel-send,.phrase-btn.primary,main.coach .next) {
   color: var(--rl-bg) !important;
   background: var(--rl-ink) !important;
   border-color: var(--rl-ink) !important;
 }
-html[data-rhine] #app :is(.vqa-primary,.exam-page .primary-btn,.reading-page .coach-link,.reading-page .submit-reading,.lis-submit-btn,.lis-panel-send,.phrase-btn.primary,main.coach .next):hover:not(:disabled) {
+html[data-rhine] #app :is(.vqa-primary,.exam-page .primary-btn,.reading-page .submit-reading,.lis-submit-btn,.lis-panel-send,.phrase-btn.primary,main.coach .next):hover:not(:disabled) {
   border-color: var(--rl-orange) !important;
   box-shadow: inset 3px 0 var(--rl-orange) !important;
 }
@@ -319,7 +319,7 @@ html[data-rhine] #app .dictation .answer-writing input {
   color:var(--rl-ink);
   font-family:inherit;
 }
-html[data-rhine] #app :is(.study-companion .exam-letter,.progress-page .letter-link,.sky-reading .coach-link) {
+html[data-rhine] #app :is(.study-companion .exam-letter,.progress-page .letter-link) {
   border-radius:2px;
   color:var(--rl-panel);
   background:var(--rl-ink);
@@ -327,7 +327,7 @@ html[data-rhine] #app :is(.study-companion .exam-letter,.progress-page .letter-l
   border:1px solid var(--rl-ink);
   box-shadow:none;
 }
-html[data-rhine] #app :is(.study-companion .exam-letter,.progress-page .letter-link,.sky-reading .coach-link):hover {
+html[data-rhine] #app :is(.study-companion .exam-letter,.progress-page .letter-link):hover {
   border-color:var(--rl-orange);
   color:var(--rl-panel);
   background:var(--rl-link);

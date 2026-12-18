@@ -49,6 +49,8 @@ async def create_generated_exercise(
     }
     if learning_context is not None:
         content["learning_context"] = learning_context
+    if getattr(generated, "_references", None):
+        content["references"] = generated._references
     exercise = ReadingExercise(
         source="ai",
         level=request.level,
@@ -87,4 +89,3 @@ async def create_generated_exercise(
     await session.commit()
     await session.refresh(exercise)
     return exercise
-

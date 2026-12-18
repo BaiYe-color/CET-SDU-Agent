@@ -113,6 +113,7 @@ class Settings(BaseSettings):
     embedding_model: str = "text-embedding-v3"
     embedding_dim: int = 1024
 
+    rag_enabled: bool = True
     skill_dir: Path = PROJECT_ROOT / "skill"
 
     data_dir: Path = PROJECT_ROOT / "data"

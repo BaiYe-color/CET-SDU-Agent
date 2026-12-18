@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import TeachingExplanation from '@/components/TeachingExplanation.vue'
+import { vocabularyPrompt, vocabularyReview } from '@/utils/vocabularyTeaching'
 import { trackLearning } from '@/utils/learningTrail'
 import { activityKey, trainingQuery } from '@/utils/trainingTarget'
 import { onMounted, onUnmounted, reactive, ref, nextTick, computed } from 'vue'
@@ -75,6 +75,20 @@ const inputRef = ref<HTMLInputElement | null>(null)
 const displayPrompt = computed(() => {
   if (!current.value.q) return ''
   return current.value.q.direction === 'en_to_zh' ? current.value.q.en : current.value.q.zh
+})
+
+const dictationCue = computed(() => {
+  const { q, status, result, cursor, userAnswer } = current.value
+  if (!q) return ''
+  const exercise = q.direction === 'en_to_zh' ? 'meaning' : 'spelling'
+  if (status === 'question' || status === 'judging') {
+    return vocabularyPrompt({ text: displayPrompt.value, exercise, prefix: q.hintPrefix, index: cursor })
+  }
+  if (status !== 'result' || !result) return ''
+  return vocabularyReview({
+    word: q.en, meaning: q.zhFull, exercise, index: cursor, assisted: q.hintMode,
+    attempt: exercise === 'spelling' ? q.hintPrefix + userAnswer.trim() : undefined,
+  })
 })
 
 const directionLabel = computed(() => {
@@ -428,6 +442,7 @@ onUnmounted(() => {
           :lang="current.q?.direction === 'en_to_zh' ? 'en' : 'zh-CN'"
         >{{ displayPrompt }}</h2>
 
+        <p v-if="current.status !== 'result' && dictationCue" class="dictation-cue">{{ dictationCue }}</p>
         <div class="answer-row" :class="{ filled: hasAnswer }">
           <span v-if="current.status === 'result'" class="answer-writing submitted-answer">{{ current.q?.hintPrefix }}{{ current.userAnswer }}</span>
           <label v-else class="answer-writing">
@@ -463,13 +478,14 @@ onUnmounted(() => {
 
         <div v-if="current.status === 'result' && current.result" class="verdict" role="status" :class="{ ok: current.result.correct, bad: !current.result.correct }">
           <div class="verdict-icon">{{ current.result.correct ? '✓ 正确' : '✗ 错误' }}</div>
-          <div class="verdict-reason"><TeachingExplanation :text="current.result.reason" question="这个词的拼写和你记忆中哪个部分不同？" /></div>
+          <div class="verdict-reason">{{ current.result.reason }}</div>
           <div class="verdict-answer">
             <span class="label">正确答案：</span>
             <span class="value">{{ current.result.correctAnswer }}</span>
           </div>
+          <p v-if="dictationCue" class="dictation-cue">{{ dictationCue }}</p>
           <div class="verdict-actions">
-            <button class="btn secondary" @click="next">下一题（回车/空格）</button>
+            <button class="btn secondary" aria-keyshortcuts="Enter Space" title="回车或空格" @click="next">下一题</button>
             <button class="btn ghost" @click="markMastered" :disabled="current.mastered">
               {{ current.mastered ? '✓ 已标记' : '标记为已掌握' }}
             </button>
@@ -801,6 +817,7 @@ onUnmounted(() => {
 .verdict.ok .verdict-icon { color: var(--cet-verdict-ok-fg); }
 .verdict.bad .verdict-icon { color: var(--cet-verdict-bad-fg); }
 
+.dictation-cue { margin: 8px 0 12px; color: var(--cet-brand-deep); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
 .verdict-reason { font-size: 13px; color: var(--cet-text); margin-bottom: 10px; }
 
 .verdict-answer { font-size: 14px; margin-bottom: 8px; }

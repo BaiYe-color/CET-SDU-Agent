@@ -4,12 +4,11 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import re
 import subprocess
-import tempfile
 import threading
 import time
-import wave
 from pathlib import Path
 
 import imageio_ffmpeg
@@ -17,6 +16,12 @@ import numpy as np
 import parselmouth
 from pocketsphinx import Decoder
 
+try:
+    import av
+except ImportError:
+    av = None
+
+from . import acoustic_features
 from .catalog import VERSION
 
 LOCK = threading.Lock()
@@ -40,57 +45,72 @@ class AlignmentError(AudioError):
     pass
 
 
+def _decode_av(data: bytes) -> np.ndarray:
+    samples = []
+    count = 0
+    options = {
+        "protocol_whitelist": "pipe",
+        "format_whitelist": "wav,flac,mp3,ogg,matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,aac",
+    }
+    try:
+        with av.open(io.BytesIO(data), mode="r", options=options) as source:
+            if not source.streams.audio:
+                raise AudioError("请选择带有声音的录音文件。")
+            stream = source.streams.audio[0]
+            stream.thread_count = 1
+            converter = av.AudioResampler(format="s16", layout="mono", rate=16000)
+            for frame in source.decode(stream):
+                for part in converter.resample(frame):
+                    count += part.samples
+                    if count > 480000:
+                        raise AudioError("每次录音需要在 0.25–30 秒之间。")
+                    samples.append(part.to_ndarray().reshape(-1))
+            for part in converter.resample(None):
+                samples.append(part.to_ndarray().reshape(-1))
+    except AudioError:
+        raise
+    except (av.error.FFmpegError, ValueError, OSError, OverflowError, RuntimeError) as exc:
+        raise AudioError("无法解码音频，请上传完整的 WAV、WebM、M4A、MP3 或 OGG。") from exc
+    if not samples:
+        raise AudioError("录音中没有可用的声音。")
+    return np.concatenate(samples).astype(float) / 32768
+
+
 def decode(data: bytes) -> np.ndarray:
-    with tempfile.TemporaryDirectory(prefix="cet-speech-") as folder:
-        source, output = Path(folder) / "source.audio", Path(folder) / "audio.wav"
-        source.write_bytes(data)
-        try:
-            proc = subprocess.run(
-                [
-                    imageio_ffmpeg.get_ffmpeg_exe(),
-                    "-nostdin",
-                    "-v",
-                    "error",
-                    "-protocol_whitelist",
-                    "file,pipe",
-                    "-i",
-                    str(source),
-                    "-vn",
-                    "-ac",
-                    "1",
-                    "-ar",
-                    "16000",
-                    "-t",
-                    "30.1",
-                    "-c:a",
-                    "pcm_s16le",
-                    "-threads",
-                    "1",
-                    str(output),
-                ],
-                capture_output=True,
-                timeout=20,
-                check=False,
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise AudioError("音频解码超时或 FFmpeg 不可用，请重新录制。") from exc
-        if proc.returncode:
-            raise AudioError("无法解码音频，请上传完整的 WAV、WebM、M4A、MP3 或 OGG。")
-        with wave.open(str(output), "rb") as audio:
-            samples = (
-                np.frombuffer(audio.readframes(audio.getnframes()), dtype="<i2").astype(float)
-                / 32768
-            )
+    samples = _decode_av(data) if av is not None else _decode_pipe(data)
     if not 0.25 <= len(samples) / 16000 <= 30:
         raise AudioError("每次录音需要在 0.25–30 秒之间。")
     return samples
+
+
+def _decode_pipe(data: bytes) -> np.ndarray:
+    try:
+        proc = subprocess.run(
+            [
+                imageio_ffmpeg.get_ffmpeg_exe(),
+                "-nostdin", "-v", "error",
+                "-protocol_whitelist", "pipe",
+                "-i", "pipe:0", "-vn", "-ac", "1", "-ar", "16000",
+                "-t", "30.1", "-c:a", "pcm_s16le", "-threads", "1",
+                "-f", "s16le", "pipe:1",
+            ],
+            input=data,
+            capture_output=True,
+            timeout=20,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise AudioError("音频解码超时或 FFmpeg 不可用，请重新录制。") from exc
+    if proc.returncode or not proc.stdout or len(proc.stdout) % 2:
+        raise AudioError("无法解码音频，请上传完整的 WAV、WebM、M4A、MP3 或 OGG。")
+    return np.frombuffer(proc.stdout, dtype="<i2").astype(float) / 32768
 
 
 def align(samples: np.ndarray, exercise: dict, offset: float) -> list[dict]:
     decoder = Decoder(lm=None, samprate=16000, loglevel="ERROR")
     tokens = re.findall(r"[a-z]+(?:'[a-z]+)?", exercise["text"].lower())
     if exercise.get("pronunciation"):
-        tokens[0] = "cet" + exercise["id"].replace("-", "")
+        tokens = ["cet" + re.sub("[^a-z0-9]", "", exercise["id"])]
         decoder.add_word(tokens[0], exercise["pronunciation"], update=True)
     decoder.set_align_text(" ".join(tokens))
     raw = np.clip(samples * 32767, -32768, 32767).astype("<i2").tobytes()
@@ -199,7 +219,16 @@ def assess(
         findings[-1]["suggestion"] = "先按当前题目完整跟读，回听确认后重新选择完整发音区间。"
     elif exercise["kind"] == "word_stress":
         expected = len(exercise["syllables"])
-        if len(syllables) != expected or any(s["duration_s"] < 0.035 for s in syllables):
+        too_short = any(s["duration_s"] < 0.035 for s in syllables)
+        if exercise.get("id", "").startswith("lex-") and len(syllables) == expected and too_short:
+            duration = round((words[-1]["end_s"] - words[0]["start_s"]) * 1000)
+            add(
+                "word_span", "整词时长", "observed", duration, "ms",
+                f"整词持续 {duration} ms，短元音边界不足以区分各音节的轻重。",
+                words[0]["start_s"], words[-1]["end_s"],
+            )
+            findings[-1]["suggestion"] = "跟着示范连读整词，保持元音清晰，比较两次发音的长短。"
+        elif len(syllables) != expected or too_short:
             add(
                 "word_stress",
                 "音节重音",
@@ -209,6 +238,13 @@ def assess(
                 "元音定位不足，先回听并调整选区。",
                 words[0]["start_s"],
                 words[-1]["end_s"],
+            )
+        elif expected == 1:
+            add(
+                "vowel_duration", "元音时长", "observed",
+                round(syllables[0]["duration_s"] * 1000), "ms",
+                f"元音持续 {syllables[0]['duration_s'] * 1000:.0f} ms，结合示范比较元音和整词的时长。",
+                syllables[0]["start_s"], syllables[0]["end_s"],
             )
         else:
             # Heuristic prominence uses nucleus duration and relative energy, not calibrated probability.
@@ -377,12 +413,13 @@ def analyze(
     selected, start, end, quality = stage("audio.quality", inspect)
 
     def extract_pitch():
-        pitch = parselmouth.Sound(selected, 16000).to_pitch_ac(
+        sound = parselmouth.Sound(selected, 16000)
+        pitch = sound.to_pitch_ac(
             time_step=0.01, pitch_floor=floor, pitch_ceiling=ceiling
         )
         if (pitch.selected_array["frequency"] > 0).sum() < 6:
             raise AudioError("有效音高不足，请检查录音、选区和音高范围后重试。")
-        return pitch
+        return pitch, *acoustic_features.extract(sound, floor, pitch.xs())
 
     alignment = {"status": "aligned", "message": "固定文本的近似词语定位，不是内容识别或音素评分。"}
 
@@ -407,7 +444,7 @@ def analyze(
         return located
 
     with LOCK:
-        pitch = stage("praat.extract", extract_pitch)
+        pitch, intensity, harmonicity = stage("praat.extract", extract_pitch)
         times = pitch.xs() + start
         values = pitch.selected_array["frequency"].copy()
         words = stage("text.align", locate)
@@ -437,10 +474,19 @@ def analyze(
 
     syllables = stage("prosody.features", features)
     voiced = values > 0
-    center = float(np.median(values[voiced]))
+    valid = voiced.copy()
+    if words:
+        valid &= (times >= words[0]["start_s"]) & (times <= words[-1]["end_s"])
+    if int(valid.sum()) < 6:
+        valid = voiced
+    center = float(np.median(values[valid]))
     relative = np.full(len(values), np.nan)
     relative[voiced] = 12 * np.log2(values[voiced] / center)
-    terminal = values[(times >= max(words[-1]["start_s"], end - 0.8)) & voiced] if words else []
+    terminal = values[
+        (times >= max(words[-1]["start_s"], words[-1]["end_s"] - 0.8))
+        & (times <= words[-1]["end_s"])
+        & voiced
+    ] if words else []
     delta = None
     if len(terminal) >= 6:
         count = max(2, len(terminal) // 4)
@@ -460,6 +506,7 @@ def analyze(
             finding["state"] = "uncertain"
     quality.update(valid_frames=int(voiced.sum()), total_frames=len(values), octave_jumps=jumps)
     quality["warnings"].append("词语位置为固定文本的近似强制对齐，不代表已验证漏读或音素准确性。")
+    acoustic = acoustic_features.summarize(times, values, intensity, harmonicity, words)
     size = max(1, len(samples) // 400)
     waveform = [
         [
@@ -492,12 +539,15 @@ def analyze(
             "f0_hz": [round(float(v), 2) if v > 0 else None for v in values],
             "semitones": [round(float(v), 3) if np.isfinite(v) else None for v in relative],
             "energy_dbfs": energy,
+            "intensity_db": acoustic_features.series(intensity),
+            "hnr_db": acoustic_features.series(np.where(voiced, harmonicity, np.nan)),
             "waveform": waveform,
         },
         "features": {
+            **acoustic,
             "median_f0_hz": round(center, 2),
             "pitch_range_st": round(
-                float(np.percentile(relative[voiced], 90) - np.percentile(relative[voiced], 10)), 2
+                float(np.percentile(relative[valid], 90) - np.percentile(relative[valid], 10)), 2
             ),
             "ending_delta_st": delta,
             "word_rate_per_minute": round(
@@ -508,7 +558,9 @@ def analyze(
         },
         "algorithm": {
             "alignment": "pocketsphinx-5.1.1-en-US",
-            "evidence_version": "english-prosody-1.2",
+            "evidence_version": "english-prosody-2.0",
+            "intensity": "praat-mean-subtracted",
+            "harmonicity": "praat-cc",
             "pitch": "raw_autocorrelation",
             "praat": parselmouth.PRAAT_VERSION,
             "parselmouth": parselmouth.__version__,
@@ -520,7 +572,7 @@ def analyze(
 
     def validate_chart():
         if (
-            len(times) != len(values)
+            not (len(times) == len(values) == len(intensity) == len(harmonicity))
             or not np.all(np.isfinite(times))
             or not np.all(np.diff(times) > 0)
         ):

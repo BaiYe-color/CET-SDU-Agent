@@ -21,7 +21,6 @@ const emit = defineEmits<{ select: [id: string]; ready: [ready: boolean] }>()
 const host = ref<HTMLElement>()
 const canvas = ref<HTMLCanvasElement>()
 const ready = ref(false)
-const userPaused = ref(false)
 const reducedMotion = ref(false)
 const dragging = ref(false)
 const base = `${import.meta.env.BASE_URL}illustrations/lab/`
@@ -63,7 +62,7 @@ function render(now: number) {
   frame = 0
   if (!renderer || !scene || !camera || !pivot || disposed || !visible || document.hidden) return
   if (now - lastPaint < 1000 / 30) { requestFrame(); return }
-  const moving = motionAllowed.value && props.active && !reducedMotion.value && !userPaused.value
+  const moving = motionAllowed.value && props.active && !reducedMotion.value
   const animate = moving && (hasAnimation || !stationWrappers.size)
   const elapsed = lastTime ? Math.min((now - lastTime) / 1000, .06) : 0
   lastPaint = lastTime = now
@@ -262,7 +261,6 @@ function keyDown(event: KeyboardEvent) {
 }
 function contextLost(event: Event) { event.preventDefault(); fail() }
 watch(() => [props.selectedId, props.expanded, props.zoom, props.stationLevels], requestFrame, { deep: true })
-watch(userPaused, () => { stopFrame(); requestFrame() })
 watch([() => props.active, motionAllowed], () => { stopFrame(); requestFrame() })
 onMounted(() => {
   media = window.matchMedia?.('(prefers-reduced-motion: reduce)')
@@ -298,10 +296,6 @@ onBeforeUnmount(() => {
     @pointerdown="pointerDown" @pointermove="pointerMove" @pointerup="pointerEnd" @pointercancel="pointerEnd" @lostpointercapture="pointerEnd" @keydown="keyDown">
     <img v-if="!ready" class="model-poster" :src="poster" :alt="alt" loading="lazy" />
     <canvas ref="canvas" v-show="ready" aria-hidden="true" />
-    <button v-if="ready && active && motionAllowed && !compact && !reducedMotion" type="button" class="model-motion" :aria-pressed="userPaused" :aria-label="userPaused ? '播放动画' : '暂停动画'" :title="userPaused ? '播放动画' : '暂停动画'" @pointerdown.stop @click.stop="userPaused = !userPaused">
-      <svg v-if="userPaused" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m9 5 11 7-11 7Z" /></svg>
-      <svg v-else viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3v14H7zm7 0h3v14h-3z" /></svg>
-    </button>
   </div>
 </template>
 
@@ -313,9 +307,5 @@ onBeforeUnmount(() => {
 .learning-model.interactive.ready { cursor: grab; touch-action: pan-y; }
 .learning-model.dragging { cursor: grabbing; }
 .learning-model canvas, .model-poster { display: block; width: 100%; height: 100%; object-fit: contain; }
-.model-motion { position: absolute; right: 8px; bottom: 8px; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--cet-card-border); border-radius: 50%; background: var(--cet-card-bg); color: var(--cet-muted); cursor: pointer; }
-.model-motion svg { width: 18px; height: 18px; }
-.model-motion:active { transform: scale(.97); }
-.learning-model:focus-visible, .model-motion:focus-visible { outline: 2px solid var(--cet-brand); outline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { .model-motion:active { transform: none; } }
+.learning-model:focus-visible { outline: 2px solid var(--cet-brand); outline-offset: 3px; }
 </style>

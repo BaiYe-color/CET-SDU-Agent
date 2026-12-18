@@ -22,7 +22,8 @@
 }
 .atlas-home button:focus-visible,
 .atlas-home a:focus-visible,
-.atlas-play a:focus-visible {
+.atlas-play a:focus-visible,
+.atlas-return a:focus-visible {
   outline: 3px solid var(--cet-brand);
   outline-offset: 3px;
 }
@@ -55,8 +56,14 @@
 .atlas-to-games {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  font-weight: 600;
+  min-height: 39px;
+  padding: 8px 14px;
+  border: 1px solid var(--cet-card-border);
+  border-radius: 2px;
+  background: var(--cet-card-bg);
+  font: 600 14px/1.5 var(--cet-font);
 }
 .atlas-cover {
   background: #152d41;
@@ -103,10 +110,6 @@
   font-weight: 800;
   line-height: 1.32;
   margin: 7px 0 4px;
-}
-.atlas-cover p {
-  color: #f4f3e8;
-  font-size: 15px;
 }
 #app .atlas-cover a,
 .atlas-random button {
@@ -155,8 +158,6 @@
   color: light-dark(white, #17384d);
 }
 .atlas-awards,
-.atlas-facts,
-.atlas-facts span,
 .atlas-poster strong,
 .atlas-card-title {
   display: flex;
@@ -247,12 +248,18 @@
   color: var(--cet-ink);
 }
 .atlas-card-title svg {
-  color: var(--cet-muted);
-  width: 18px;
-  height: 18px;
+  box-sizing: content-box;
+  width: 16px;
+  height: 16px;
+  padding: 5px;
+  border: 1px solid var(--rl-strong-line, var(--cet-card-border));
+  border-radius: 2px;
+  color: var(--cet-ink);
+  background: var(--cet-card-bg);
 }
-.atlas-game:hover .atlas-card-title svg {
-  color: light-dark(var(--accent), #ecc089);
+.atlas-game:is(:hover, :focus-visible) .atlas-card-title svg {
+  border-color: currentColor;
+  background: var(--cet-brand-tint);
 }
 #app .atlas-card-title h2,
 #app .atlas-random h2 {
@@ -262,32 +269,11 @@
   letter-spacing: 0.45px;
   color: var(--cet-ink);
 }
-.atlas-body p,
-.atlas-random p {
-  margin: 8px 0 17px;
+.atlas-body p {
+  margin: 8px 0 0;
   font-size: 14px;
   line-height: 1.75;
   color: light-dark(#4c5a6b, #ccd4de);
-}
-.atlas-facts {
-  color: light-dark(#5b6470, #c1c6cf);
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid var(--cet-line);
-  font-size: 12px;
-  gap: 12px;
-}
-.atlas-facts span {
-  gap: 4px;
-}
-.atlas-facts b {
-  margin-left: auto;
-  font-weight: 600;
-  color: light-dark(var(--accent), #ffd89d);
-}
-.atlas-facts svg {
-  width: 15px;
-  height: 15px;
 }
 .atlas-meter {
   position: absolute;
@@ -310,16 +296,13 @@
   box-shadow: none;
 }
 .atlas-random button {
-  margin-top: 4px;
-  color: #fff9ea;
-  background: #18444b;
-  box-shadow: 0 3px 0 #112d39;
-  font-size: 14px;
+  margin-top: 16px;
 }
 #app .atlas-back {
   color: var(--cream);
-  background-color: transparent;
-  font-size: 13px;
+  border-color: color-mix(in srgb, var(--cream) 50%, transparent);
+  background: var(--nav);
+  white-space: nowrap;
 }
 #app .atlas-cover a:hover {
   background-color: #ffe4a8;
@@ -328,9 +311,13 @@
   background-color: var(--sea);
   filter: brightness(1.1);
 }
-.atlas-back:hover,
-.atlas-return a:hover {
-  text-decoration: underline;
+#app .atlas-return a:is(:hover, :focus-visible) {
+  border-color: var(--rl-orange, var(--cet-brand));
+  background: var(--cet-brand-tint);
+}
+#app .atlas-back:is(:hover, :focus-visible) {
+  border-color: var(--brass);
+  color: var(--brass);
 }
 #fog-harbor.atlas-play {
   padding-block-start: clamp(10px, 1.6vw, 20px);
@@ -458,9 +445,10 @@
 #app .atlas-play .atlas-to-games {
   color: var(--cream);
   background: var(--sea);
-  padding: 9px 14px;
-  border-radius: 9px;
-  font-size: 14px;
+  border-color: var(--sea);
+}
+@media (pointer: coarse) {
+  .atlas-return a, .atlas-back, .atlas-to-games { min-height: 44px; }
 }
 @media (max-width: 960px) {
   .atlas-grid {
@@ -471,9 +459,6 @@
   }
   .atlas-cover > .atlas-art {
     width: 61%;
-  }
-  .atlas-cover p {
-    max-width: 22em;
   }
 }
 @media (max-width: 640px) {
@@ -508,9 +493,6 @@
   .atlas-cover::before {
     background: linear-gradient(180deg, #152d41 calc(100% - 156px), transparent calc(100% - 95px));
   }
-  .atlas-cover p {
-    font-size: 14px;
-  }
   #app .atlas-cover a {
     margin-top: 12px;
     padding: 8px 12px;
@@ -531,8 +513,12 @@
     padding: 0;
     min-width: 0;
   }
+  .atlas-back, .atlas-to-games {
+    padding-inline: 10px;
+  }
   .atlas-back {
-    gap: 3px;
+    gap: 4px;
+    padding-inline: 8px;
   }
   #fog-harbor.atlas-play .wharf-title {
     letter-spacing: 0;

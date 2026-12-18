@@ -301,7 +301,6 @@ export function usePractice() {
       !usedTree(bookFromLevel(level.value), t.sentences.map(l=>l.zh).join('')) && !Object.entries(state.value.items).some(([key,e]) =>
       key.startsWith(t.id + ':') && (e.draft || e.viewed || e.hints || e.revealed || e.attempts.length)))
     if (fresh) selectTopic(fresh.id)
-    guidance.value = fresh ? '已为你打开未练过的专题，先独立作答。' : '当前专题均有练习记录，可以自定义出题或搜索新主题。'
   })
   onBeforeUnmount(() => {
     stopSave()

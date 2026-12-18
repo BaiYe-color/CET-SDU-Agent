@@ -164,13 +164,12 @@ onUnmounted(() => audioManager.stopOnlineAudio())
             :aria-invalid="verdict === 'wrong' || undefined"
             :readonly="verdict === 'correct'"
             aria-label="填写缺少的英文关键词"
-            aria-describedby="cloze-before cloze-after cloze-meaning cloze-hint"
+            aria-describedby="cloze-before cloze-after cloze-meaning"
             type="text" lang="en" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"
             @input="verdict = null"
           /><span id="cloze-after">{{ question.after }}</span></p>
           <p id="cloze-meaning" class="phrase-context">{{ question.chinese }}</p>
         </div>
-        <p id="cloze-hint" class="phrase-input-hint">在横线上填入一个英文单词，按回车检查。</p>
         <p class="phrase-status" :class="{ 'status-correct': verdict === 'correct', 'status-wrong': verdict === 'wrong' }" role="status">
           {{ verdict === 'correct' ? '填对了！' : verdict === 'wrong' ? '再试一次，留意句意、搭配和词形。' : '' }}
         </p>

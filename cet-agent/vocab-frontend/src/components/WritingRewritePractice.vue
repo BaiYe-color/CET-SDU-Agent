@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WritingMethod from '@/components/WritingMethod.vue'
 import { trackLearning } from '@/utils/learningTrail'
 import { activityKey } from '@/utils/trainingTarget'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
@@ -63,7 +64,7 @@ const verdict = ref<RewriteVerdict | null>(null)
 const feedback = computed(() => {
   if (verdict.value === 'matched') return '改写正确。'
   if (verdict.value === 'unchanged') return '你写的是原表达，再试试题目要求的改法。'
-  if (verdict.value === 'unlisted') return '这是一种题库尚未收录的写法。可以对照参考答案，检查句意、搭配和语序。'
+  if (verdict.value === 'unlisted') return '题库尚未收录这种写法。请核对句意、搭配和语序。'
   return ''
 })
 const canReveal = computed(() => isGuided.value || difficulty.value !== 'phrase' || hintSeen.value || verdict.value === 'matched')
@@ -242,6 +243,8 @@ onBeforeUnmount(() => audioManager.stopOnlineAudio())
             @click="toggleReference">{{ referenceOpen ? '收起答案' : '查看答案' }}</button>
         </div>
         <p v-if="exercise.hint && hintSeen" id="rewrite-hint" class="hint" role="status">{{ exercise.hint }}</p>
+        <WritingMethod v-if="hintSeen || verdict || referenceOpen" :original="exercise.source" :target="exercise.target?.original"
+          :text="verdict ? draft : ''" :checked="!!verdict" />
         <p class="verdict" :class="{ success: verdict === 'matched' }" role="status">{{ feedback }}</p>
       </form>
 
@@ -255,7 +258,7 @@ onBeforeUnmount(() => audioManager.stopOnlineAudio())
         <p v-if="exercise.target && exercise.answers.length > 1" class="variants">也可填 <span lang="en">{{ exercise.answers.slice(1).join(' / ') }}</span></p>
         <p v-if="speechError" role="status">当前浏览器无法朗读。</p>
         <p v-if="queued" class="review-note">
-          {{ isGuided ? `已安排复练，至少隔 ${reviewGap} 组再出现。` : `已加入本组复练，至少隔 ${reviewGap} 道其他题再出现。` }}
+          {{ isGuided ? `已安排复练 · 至少隔 ${reviewGap} 组` : `已安排复练 · 至少隔 ${reviewGap} 题` }}
         </p>
       </section>
 
@@ -279,7 +282,7 @@ onBeforeUnmount(() => audioManager.stopOnlineAudio())
         </button>
       </div>
       <div v-else class="navigation">
-        <span v-if="card.position === card.total && !card.reviewing">已到本组最后一题，可继续循环练习。</span>
+        <span v-if="card.position === card.total && !card.reviewing">本组末题 · 可继续循环练习</span>
         <button type="button" :disabled="!card.canGoBack" @click="move(-1)">上一题</button>
         <button ref="nextButton" type="button" @click="move(1)">下一题</button>
       </div>
@@ -309,10 +312,10 @@ onBeforeUnmount(() => audioManager.stopOnlineAudio())
 .mode-options button, .difficulty-options button { padding: 7px 14px; background: transparent; border-color: transparent; }
 .difficulty-options button { display: grid; gap: 3px; }
 .mode-options button[aria-pressed="true"], .difficulty-options button[aria-pressed="true"] { background: var(--cet-surface); border-color: var(--cet-brand); color: var(--cet-brand-deep); }
-.difficulty-options span { font-size: 12px; }
+.difficulty-options span { font-size: 14px; }
 .guided-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0; margin: 0 0 12px; list-style: none; }
-.guided-steps li { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 4px; border-bottom: 2px solid var(--cet-line); color: var(--cet-muted); font-size: 14px; }
-.guided-steps span { display: grid; place-items: center; inline-size: 21px; block-size: 21px; border-radius: 50%; background: var(--cet-surface-2); font-size: 12px; }
+.guided-steps li { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 4px; border-bottom: 2px solid var(--cet-line); color: var(--cet-muted); font-size: 15px; }
+.guided-steps span { display: grid; place-items: center; inline-size: 21px; block-size: 21px; border-radius: 50%; background: var(--cet-surface-2); font-size: 14px; }
 .guided-steps li[aria-current="step"] { border-color: var(--cet-brand); color: var(--cet-brand-deep); font-weight: 650; }
 .guided-steps li[aria-current="step"] span { background: var(--cet-brand); color: var(--cet-brand-fg); }
 .guided-steps .complete span { background: var(--cet-brand-tint); color: var(--cet-brand-deep); }
@@ -321,12 +324,12 @@ onBeforeUnmount(() => audioManager.stopOnlineAudio())
 .source-block { background: var(--cet-brand-tint); border-bottom: 1px solid var(--cet-line); }
 .source-heading h2, .reference-heading h2 { font-size: 15px; }
 .question-count, .meaning, .variants, .review-note { color: var(--cet-muted); }
-.question-count { font-size: 13px; font-variant-numeric: tabular-nums; }
+.question-count { font-size: 15px; font-variant-numeric: tabular-nums; }
 .english-line { margin: 12px 0 8px; color: var(--cet-ink); font: 450 clamp(24px, 3.4vw, 36px)/1.4 var(--cet-serif); overflow-wrap: anywhere; }
 .english-line mark { background: transparent; color: var(--cet-brand-deep); font-weight: 600; text-decoration: underline; text-underline-offset: .16em; }
-.meaning, .task, .hint, .verdict, .reference p:not(.english-line) { font-size: 14px; line-height: 1.65; }
+.meaning, .task, .hint, .verdict, .reference p:not(.english-line) { font-size: 15px; line-height: 1.65; }
 .meaning { margin: 0; }
-.lesson-context { display: block; margin-top: 10px; color: var(--cet-brand-deep); font-size: 12px; }
+.lesson-context { display: block; margin-top: 10px; color: var(--cet-brand-deep); font-size: 14px; }
 .rewrite-form label { font-weight: 600; color: var(--cet-ink); }
 .task { margin: 6px 0 12px; }
 .rewrite-form input, .rewrite-form textarea {
@@ -346,15 +349,15 @@ onBeforeUnmount(() => audioManager.stopOnlineAudio())
 .reference { margin: 0 clamp(18px, 4vw, 32px) 20px; padding: 14px 18px; border-inline-start: 3px solid var(--cet-brand); background: var(--cet-brand-tint); }
 .reference .english-line { font-size: clamp(21px, 3vw, 28px); }
 .reference p:not(.english-line) { margin: 7px 0 0; }
-.reference-heading button { padding: 5px 10px; font-size: 12px; }
+.reference-heading button { padding: 5px 10px; font-size: 14px; }
 .ladder-control { margin: 0 clamp(18px, 4vw, 32px) 20px; }
 .ladder-results { padding: 0; margin: 12px 0 0; list-style: none; border: 1px solid var(--cet-line); border-radius: 10px; }
 .ladder-results li { display: grid; grid-template-columns: 60px minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 9px 12px; }
 .ladder-results li + li { border-top: 1px solid var(--cet-line); }
-.ladder-results span { color: var(--cet-brand-deep); font-size: 13px; font-weight: 600; }
+.ladder-results span { color: var(--cet-brand-deep); font-size: 15px; font-weight: 600; }
 .ladder-results p { margin: 0; color: var(--cet-ink); font: 450 19px/1.5 var(--cet-serif); overflow-wrap: anywhere; }
 .navigation { justify-content: flex-end; flex-wrap: wrap; padding: 14px clamp(18px, 4vw, 32px); border-top: 1px solid var(--cet-line); }
-.navigation span { margin-right: auto; color: var(--cet-muted); font-size: 13px; }
+.navigation span { margin-right: auto; color: var(--cet-muted); font-size: 15px; }
 .guided-navigation > :first-child { margin-inline-end: auto; }
 @media (max-width: 600px) {
   .rewrite-practice { margin-top: 18px; }

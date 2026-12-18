@@ -12,15 +12,49 @@ const error = ref('')
 let revision = 0
 let requestId = ''
 const result = computed(() => assessment.value?.result)
-const recent = computed(() => memory.value?.latest_estimate)
 const question = computed(() => assessment.value?.question)
-const steps = ['词库抽样', '词义辨认', '熟词复核', '学习记忆']
-const stepIndex = computed(() => assessment.value?.status === 'completed' ? 4 : assessment.value?.progress.phase === 'confirmation' ? 2 : assessment.value ? 1 : 0)
+const report = computed(() => result.value ?? (open.value ? null : memory.value?.latest_estimate))
+const extendId = computed(() => assessment.value?.status === 'completed' && result.value?.can_extend
+  ? assessment.value.id : undefined)
+const retestLabel = computed(() => extendId.value ? '补测一组' : '再测一次')
 const number = (value: number) => value.toLocaleString('zh-CN')
-const rangeStyle = computed(() => {
-  if (!result.value) return {}
-  const { estimate, domain } = result.value
-  return { left: `${estimate.lower / domain.size * 100}%`, width: `${(estimate.upper - estimate.lower) / domain.size * 100}%` }
+const estimate = computed(() => {
+  if (!report.value) return null
+  const { status, value, lower, upper } = report.value.estimate
+  const size = report.value.domain.size
+  if (status === 'insufficient' || value === null || !Number.isFinite(value) || value <= 0
+    || value > size || (!status && !(lower > 0))) return null
+  const validRange = Number.isFinite(lower) && Number.isFinite(upper)
+    && lower >= 0 && lower <= value && value <= upper && upper <= size
+  return {
+    value: number(value),
+    interval: validRange ? `参考范围 ${number(lower)} — ${number(upper)} 词` : '',
+  }
+})
+const scores = computed(() => {
+  const rows: { label: string; correct: number; total: number }[] = []
+  const add = (label: string, correct?: number, total?: number) => {
+    if (correct === undefined || total === undefined || !Number.isInteger(correct)
+      || !Number.isInteger(total) || total <= 0 || correct < 0 || correct > total) return
+    rows.push({ label, correct, total })
+  }
+  const data = report.value
+  if (data) {
+    add('答对', data.correct, data.sample_size)
+    add('复核通过', data.confirmation_correct ?? data.confirmed_words?.length, data.confirmation_count)
+  }
+  return rows
+})
+const recent = computed(() => {
+  if (open.value || !report.value) return ''
+  if (estimate.value) return [`约 ${estimate.value.value} 词`, estimate.value.interval].filter(Boolean).join(' · ')
+  return scores.value.map(s => `${s.label} ${s.correct} / ${s.total}`).join(' · ') || '暂无法估算'
+})
+const progress = computed(() => {
+  const p = assessment.value?.progress
+  if (!p || !question.value) return ''
+  if (p.phase === 'confirmation') return `复核 ${p.answered - p.sample_answered + 1} / ${p.total - p.sample_size}`
+  return `词义辨认 ${p.sample_answered + 1} / ${p.sample_size}`
 })
 
 watch(() => props.book, async () => {
@@ -34,15 +68,17 @@ watch(() => props.book, async () => {
   finally { if (version === revision) busy.value = false }
 }, { immediate: true })
 
-async function begin(fresh = false) {
+async function begin(extend?: string) {
   if (busy.value) return
   open.value = true
-  if (!fresh && assessment.value?.status === 'in_progress') return
+  if (question.value) return
   const version = revision
   busy.value = true; error.value = ''
-  requestId ||= crypto.randomUUID()
   try {
-    const value = await startAssessment(props.book, requestId)
+    requestId ||= crypto.randomUUID()
+    const value = extend
+      ? await startAssessment(props.book, requestId, extend)
+      : await startAssessment(props.book, requestId)
     if (version === revision) { assessment.value = value; requestId = '' }
   } catch (e) { if (version === revision) error.value = (e as Error).message }
   finally { if (version === revision) busy.value = false }
@@ -80,48 +116,182 @@ async function changeMemory(update: { enabled?: boolean; skip_verified?: boolean
 <template>
   <section class="vqa" aria-label="词汇量快测" @keydown.stop>
     <header class="vqa-head">
-      <div class="vqa-title"><span class="vqa-symbol" aria-hidden="true">Aa<span>↗</span></span><div><h2>词汇量快测</h2><p v-if="recent">上次约 {{ number(recent.estimate.value) }} 词 · {{ book === 'cet6' ? '六级' : '四级' }}词库</p><p v-else>用一小组题，找到适合你的起点。</p></div></div>
-      <button v-if="!open" class="vqa-primary" :disabled="busy" @click="begin()">{{ busy ? '正在准备' : assessment?.status === 'in_progress' ? '继续快测' : '开始快测' }}</button>
+      <div class="vqa-title">
+        <span class="vqa-symbol" aria-hidden="true">Aa</span>
+        <div>
+          <h2>词汇量快测</h2>
+          <p v-if="recent">上次 · {{ recent }}</p>
+        </div>
+      </div>
+      <div v-if="!open && result" class="vqa-head-actions">
+        <button class="vqa-quiet" @click="open = true">查看结果</button>
+        <button class="vqa-primary" :disabled="busy" @click="begin(extendId)">
+          {{ retestLabel }} <span aria-hidden="true">→</span>
+        </button>
+      </div>
+      <button v-else-if="!open" class="vqa-primary" :disabled="busy" @click="begin()">
+        {{ busy ? '正在准备' : question ? '继续快测' : '开始快测' }}
+        <span aria-hidden="true">→</span>
+      </button>
       <button v-else class="vqa-quiet" @click="open = false">收起</button>
     </header>
-    <div v-if="error" role="alert" class="vqa-error">{{ error }} <button v-if="!assessment" :disabled="busy" @click="begin()">重试</button></div>
+    <div v-if="error" role="alert" class="vqa-error">
+      {{ error }}
+      <button v-if="!assessment" :disabled="busy" @click="begin()">重试</button>
+    </div>
     <div v-if="open" class="vqa-body">
-      <ol class="vqa-steps" aria-label="快测进度"><li v-for="(step, i) in steps" :key="step" :class="{ done: i < stepIndex, active: i === stepIndex }"><span>{{ i < stepIndex ? '✓' : String(i + 1).padStart(2, '0') }}</span>{{ step }}</li></ol>
-      <template v-if="question && assessment">
-        <div class="vqa-progress-label"><span>{{ assessment.progress.phase === 'confirmation' ? '再确认一下熟悉的词' : '选出你知道的词义' }}</span><span>{{ assessment.progress.answered }} / {{ assessment.progress.total }}</span></div>
-        <div class="vqa-progress" role="progressbar" aria-label="已完成题数" :aria-valuenow="assessment.progress.answered" :aria-valuemax="assessment.progress.total" aria-valuemin="0"><span :style="{ width: `${assessment.progress.answered / assessment.progress.total * 100}%` }" /></div>
-        <div :key="question.id" class="vqa-question" :aria-busy="busy">
-          <h3>{{ question.prompt }}</h3>
-          <div class="vqa-options"><button v-for="(option, i) in question.options" :key="option.id" :disabled="busy" @click="answer(option.id)"><span>{{ String.fromCharCode(65 + i) }}</span>{{ option.text }}</button></div>
-          <button class="vqa-unknown" :disabled="busy" @click="answer(null)">这个词还不熟悉，下一题 →</button>
+      <div v-if="question" :key="question.id" class="vqa-question" :aria-busy="busy">
+        <div class="vqa-progress-label">{{ progress }}</div>
+        <h3>{{ question.prompt }}</h3>
+        <div class="vqa-options">
+          <button v-for="(option, i) in question.options" :key="option.id" :disabled="busy" @click="answer(option.id)">
+            <span>{{ String.fromCharCode(65 + i) }}</span>{{ option.text }}
+          </button>
         </div>
-      </template>
-      <div v-else-if="result" class="vqa-result" aria-live="polite">
-        <div class="vqa-result-main"><div><p>{{ result.domain.label }}</p><div class="vqa-value"><span>约</span><strong>{{ number(result.estimate.value) }}</strong><span>词</span></div><p>95% 抽样区间 {{ number(result.estimate.lower) }} — {{ number(result.estimate.upper) }} 词</p></div><div class="vqa-sample"><strong>{{ result.sample_size }}</strong><span>道抽样题</span><small>另有 {{ result.confirmation_count }} 道熟词复核</small></div></div>
-        <div class="vqa-range" aria-label="词汇量估计区间"><span :style="rangeStyle" /><i :style="{ left: `${result.estimate.value / result.domain.size * 100}%` }" /></div>
-        <div class="vqa-range-scale"><span>0</span><span>{{ number(result.domain.size) }} 词</span></div>
-        <p class="vqa-synced">{{ result.memory_synced ? '已同步学习记忆' : '本次结果已保存' }}<template v-if="result.verified_words.length"> · {{ result.verified_words.length }} 个熟词通过复核</template></p>
-        <div v-if="result.verified_words.length" class="vqa-word-list"><span v-for="word in result.verified_words" :key="word">{{ word }}</span></div>
-        <div class="vqa-result-actions"><button class="vqa-primary" @click="open = false; emit('updated')">继续背词 →</button><button class="vqa-quiet" :disabled="busy" @click="begin(true)">再测一次</button></div>
-        <details class="vqa-method"><summary>了解这次估计</summary><p>{{ result.method.description }}</p><p>{{ result.method.interval }}</p><p>统计范围：{{ result.domain.label }}，共 {{ number(result.domain.size) }} 个可测词条。</p></details>
+        <button v-if="question.allow_unknown" class="vqa-primary vqa-unknown" :disabled="busy" @click="answer(null)">
+          这个词还不熟悉，下一题 <span aria-hidden="true">→</span>
+        </button>
       </div>
-      <p v-else class="vqa-preparing" role="status">正在为你抽取词目…</p>
+      <div v-else-if="result" class="vqa-result" aria-live="polite">
+        <div v-if="estimate" class="vqa-estimate">
+          <div class="vqa-value">约 <strong>{{ estimate.value }}</strong> 词</div>
+          <p v-if="estimate.interval">{{ estimate.interval }}</p>
+        </div>
+        <div v-if="scores.length" class="vqa-scores">
+          <span v-for="s in scores" :key="s.label">{{ s.label }} <strong>{{ s.correct }}</strong> / {{ s.total }}</span>
+        </div>
+        <p v-else-if="!estimate">暂无法估算</p>
+        <div v-if="result.confirmed_words?.length" class="vqa-word-list" aria-label="本次复核通过的词">
+          <span v-for="word in result.confirmed_words" :key="word">{{ word }}</span>
+        </div>
+        <div class="vqa-result-actions">
+          <button class="vqa-primary" @click="open = false">继续背词 <span aria-hidden="true">→</span></button>
+          <button class="vqa-quiet" :disabled="busy" @click="begin(extendId)">{{ retestLabel }}</button>
+        </div>
+      </div>
+      <p v-else-if="busy" class="vqa-preparing" role="status">正在抽取词目…</p>
     </div>
     <footer v-if="memory" class="vqa-memory">
-      <label><input type="checkbox" :checked="memory.enabled" :disabled="busy" @change="changeMemory({ enabled: ($event.target as HTMLInputElement).checked })">同步学习记忆</label>
-      <label><input type="checkbox" :checked="memory.skip_verified" :disabled="busy || !memory.enabled" @change="changeMemory({ skip_verified: ($event.target as HTMLInputElement).checked })">自动跳过已验证熟词 <span v-if="memory.verified_count">{{ memory.verified_count }}</span></label>
+      <label>
+        <input type="checkbox" :checked="memory.enabled" :disabled="busy" @change="changeMemory({ enabled: ($event.target as HTMLInputElement).checked })">
+        同步快测结果
+      </label>
+      <label>
+        <input type="checkbox" :checked="memory.skip_verified" :disabled="busy || !memory.enabled" @change="changeMemory({ skip_verified: ($event.target as HTMLInputElement).checked })">
+        自动跳过已验证熟词
+      </label>
     </footer>
   </section>
 </template>
 
 <style scoped>
-.vqa{max-width:900px;margin:18px auto 24px;background:var(--cet-surface,#fff);border:1px solid var(--cet-border,#e2e8f0);border-radius:20px;color:var(--cet-text,#26354b);overflow:hidden;isolation:isolate}
-.vqa button{font:inherit;cursor:pointer}.vqa button:disabled{cursor:wait;opacity:.55}.vqa button:focus-visible,.vqa input:focus-visible,.vqa summary:focus-visible{outline:2px solid #3977d5;outline-offset:4px}
-.vqa-head{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:24px 28px}.vqa-title{display:flex;align-items:center;gap:18px}.vqa-title h2{margin:0;font-size:18px;font-weight:650}.vqa-title p{margin:6px 0 0;font-size:12px;color:var(--cet-muted,#67788d)}
-.vqa-symbol{font:italic 38px var(--cet-serif,Georgia,serif);color:#3977d5;position:relative}.vqa-symbol>span{font:16px var(--cet-font,sans-serif);position:absolute;right:-9px;top:-5px;color:#88a7cc}.vqa-primary{padding:11px 17px;border:1px solid #3774c5;border-radius:11px;background:#3977d5;color:white;font-size:13px!important;white-space:nowrap;transition:background .2s,transform .2s}.vqa-primary:hover{background:#2863b7;transform:translateY(-1px)}.vqa-primary>span{margin-left:16px}.vqa-quiet{padding:8px 6px;border:0;background:transparent;color:var(--cet-muted,#62758b);font-size:12px!important}
-.vqa-body{border-top:1px solid var(--cet-border,#e5ebf3);padding:22px 28px 26px}.vqa-steps{display:flex;list-style:none;padding:0;margin:0 0 28px;gap:16px}.vqa-steps li{display:flex;align-items:center;gap:7px;flex:1;font-size:11px;color:var(--cet-muted,#65758a);transition:color .3s}.vqa-steps li>span{width:22px;height:22px;border:1px solid #dbe4ef;border-radius:50%;display:grid;place-items:center;font-size:10px}.vqa-steps .done{color:#3977d5}.vqa-steps .done>span{background:#edf4fe;border-color:#c8ddfa}.vqa-steps .active>span{border-color:#3977d5;box-shadow:0 0 0 4px #3977d510}.vqa-progress-label{display:flex;justify-content:space-between;font-size:12px;color:var(--cet-muted,#66788c);font-variant-numeric:tabular-nums}.vqa-progress{height:3px;background:#eaf0f7;border-radius:3px;margin:10px 0 28px}.vqa-progress>span{display:block;height:100%;background:#3977d5;transition:width .35s ease;border-radius:inherit}.vqa-question{animation:vqa-enter .3s ease}.vqa-question h3{font-size:24px;line-height:1.5;margin:0 0 22px;font-weight:550;overflow-wrap:anywhere}.vqa-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}.vqa-options>button{display:flex;gap:13px;align-items:center;text-align:left;min-height:64px;padding:14px 18px;border:1px solid var(--cet-border,#dfe7f1);border-radius:12px;background:var(--cet-surface,#fff);color:inherit;font-size:14px;line-height:1.6;transition:border-color .2s,background .2s}.vqa-options>button>span{color:#7892b1;font-size:11px}.vqa-options>button:hover:enabled{border-color:#8fb5e8;background:#eff5ff}.vqa-unknown{margin-top:17px;background:none;border:0;padding:10px 0;color:var(--cet-muted,#67788c);font-size:12px!important}
-.vqa-result-main{display:flex;justify-content:space-between;align-items:center;gap:24px}.vqa-result-main p{font-size:12px;margin:0;color:var(--cet-muted,#66778b)}.vqa-value{display:flex;align-items:baseline;gap:10px;margin:7px 0}.vqa-value strong{font:500 50px var(--cet-font,sans-serif);letter-spacing:-2px;color:#3977d5;font-variant-numeric:tabular-nums}.vqa-value>span{font-size:12px;color:var(--cet-muted,#66778b)}.vqa-sample{display:flex;align-items:flex-end;flex-direction:column;gap:4px;font-size:12px;color:var(--cet-muted,#66778b)}.vqa-sample strong{font-size:28px;font-weight:500;color:var(--cet-text,#26354b)}.vqa-sample small{font-size:11px;margin-top:4px}.vqa-range{position:relative;height:7px;border-radius:8px;background:#edf1f6;margin:26px 0 9px}.vqa-range>span{position:absolute;height:100%;background:#bed5f5;border-radius:inherit}.vqa-range>i{position:absolute;top:-3px;width:3px;height:13px;background:#3977d5;border-radius:2px;transform:translateX(-50%)}.vqa-range-scale{display:flex;justify-content:space-between;font-size:10px;color:var(--cet-muted,#66778b)}.vqa-synced{font-size:12px;color:#3977d5;margin:22px 0 10px}.vqa-word-list{display:flex;flex-wrap:wrap;gap:8px}.vqa-word-list>span{font-size:12px;padding:5px 10px;background:#f1f5fb;border-radius:7px}.vqa-result-actions{display:flex;align-items:center;gap:18px;margin-top:23px}.vqa-method{margin-top:20px;font-size:11px;color:var(--cet-muted,#67788c);line-height:1.8}.vqa-method summary{cursor:pointer}.vqa-memory{display:flex;flex-wrap:wrap;gap:20px;padding:14px 28px;background:var(--cet-bg-secondary,#f8fafd);font-size:11px;color:var(--cet-muted,#66788c)}.vqa-memory label{display:flex;align-items:center;gap:7px;cursor:pointer}.vqa-memory input{accent-color:#3977d5;margin:0}.vqa-memory label>span{font-variant-numeric:tabular-nums;color:#3977d5}.vqa-error{padding:0 28px 16px;color:#a34c5c;font-size:12px}.vqa-error button{border:0;background:none;color:inherit;text-decoration:underline}.vqa-preparing{font-size:13px;color:var(--cet-muted,#66788c)}
-@keyframes vqa-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
-@media(max-width:600px){.vqa-head,.vqa-body{padding:20px}.vqa-title{gap:12px}.vqa-symbol{font-size:30px}.vqa-title h2{font-size:16px}.vqa-title p{font-size:11px;max-width:155px}.vqa-options{grid-template-columns:1fr}.vqa-question h3{font-size:21px}.vqa-steps{gap:7px}.vqa-steps li{flex-direction:column;align-items:flex-start;font-size:10px;gap:7px}.vqa-memory{padding:14px 20px;gap:12px}.vqa-value strong{font-size:40px}.vqa-sample small{max-width:100px;text-align:right}.vqa-head .vqa-primary{padding:10px 12px}.vqa-head .vqa-primary>span{display:none}}
-@media(prefers-reduced-motion:reduce){.vqa *{animation:none!important;transition:none!important}}
+.vqa {
+  max-width: 900px;
+  margin: 18px auto 24px;
+  border: 1px solid var(--cet-border);
+  border-radius: 2px;
+  color: var(--cet-text);
+  background: var(--cet-surface);
+  font-variant-numeric: tabular-nums;
+}
+.vqa button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 9px 16px;
+  border: 1px solid var(--cet-input-border);
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font: 650 14px/1.45 var(--cet-font);
+  cursor: pointer;
+}
+.vqa button:disabled { opacity: .55; cursor: wait; }
+.vqa button:focus-visible, .vqa input:focus-visible { outline: 2px solid var(--cet-brand); outline-offset: 3px; }
+.vqa button:hover:enabled { border-color: var(--rl-orange, var(--cet-brand)); }
+.vqa-head, .vqa-title, .vqa-estimate, .vqa-scores, .vqa-result-actions, .vqa-memory {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.vqa-head { justify-content: space-between; padding: 20px 28px; }
+.vqa-title { min-width: 0; }
+.vqa-title h2 { margin: 0; font-size: 18px; font-weight: 650; }
+.vqa-title p, .vqa-estimate p, .vqa-progress-label, .vqa-preparing {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--cet-muted);
+}
+.vqa-title p { margin-top: 4px; }
+.vqa-symbol { font: 600 32px/1 var(--cet-serif); color: var(--cet-brand); }
+.vqa-head button, .vqa-result-actions button { flex: none; }
+.vqa-head-actions { display: flex; flex: none; gap: 10px; }
+#app .vqa button.vqa-primary, #app .vqa button.vqa-primary.vqa-unknown {
+  background: #27251c !important;
+  color: #fff !important;
+  font-weight: 700;
+}
+.vqa-primary > span { font-size: 20px; line-height: 1; }
+.vqa-body { padding: 22px 28px 24px; border-top: 1px solid var(--cet-border); }
+.vqa-body:empty { display: none; }
+.vqa-question h3 { font-size: 23px; line-height: 1.5; margin: 6px 0 18px; overflow-wrap: anywhere; }
+.vqa-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.vqa-options button {
+  justify-content: flex-start;
+  min-height: 60px;
+  padding: 14px 18px;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.vqa-options button > span { font-size: 13px; color: var(--cet-muted); }
+.vqa-unknown { margin-top: 16px; }
+.vqa-result { display: grid; gap: 16px; }
+.vqa-estimate, .vqa-scores, .vqa-result-actions, .vqa-memory { flex-wrap: wrap; gap: 8px 26px; }
+.vqa-estimate, .vqa-scores { align-items: baseline; }
+.vqa-value, .vqa-scores span { white-space: nowrap; }
+.vqa-value strong, .vqa-scores strong {
+  font: 650 26px/1.2 var(--rl-mono, var(--cet-font));
+  color: var(--cet-brand);
+}
+.vqa-value strong { font-size: 36px; }
+.vqa-scores { font-size: 16px; }
+.vqa-word-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.vqa-word-list span {
+  padding: 4px 10px;
+  border: 1px solid var(--cet-border);
+  border-radius: 2px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.vqa-result-actions { gap: 10px; margin-top: 4px; }
+.vqa-memory {
+  border-top: 1px solid var(--cet-border);
+  padding: 13px 28px;
+  font-size: 14px;
+  background: var(--cet-surface-2);
+}
+.vqa-memory label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.vqa-memory input { margin: 0; accent-color: var(--cet-brand); width: 16px; height: 16px; }
+.vqa-error { padding: 0 28px 16px; color: var(--flow-error); font-size: 14px; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .vqa-head, .vqa-body { padding: 16px; }
+  .vqa-head, .vqa-title { gap: 10px; }
+  .vqa-head { flex-wrap: wrap; }
+  .vqa-head-actions { flex: 0 1 auto; flex-wrap: wrap; }
+  .vqa-title h2 { font-size: 16px; }
+  .vqa-symbol { display: none; }
+  .vqa-head button { padding-inline: 10px; }
+  .vqa-options { grid-template-columns: 1fr; }
+  .vqa-options button { min-height: 50px; padding: 12px; }
+  .vqa-question h3 { font-size: 21px; }
+  .vqa-memory { padding: 12px 16px; }
+  .vqa-scores { gap: 8px 16px; font-size: 15px; }
+  .vqa-scores strong { font-size: 21px; }
+  .vqa-result-actions button { padding-inline: 12px; }
+}
 </style>

@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: MIT
 """Original practice material; targets describe a stated context, not all English usage."""
 
+import re
+
+from .word_catalog import detail
+
 EXERCISES = [
     {
         "id": "present-noun",
@@ -230,3 +234,33 @@ for key, text, boundary in [
 
 BY_ID = {exercise["id"]: exercise for exercise in EXERCISES}
 VERSION = "english-prosody-1.0"
+
+def resolve_exercise(exercise_id: str) -> dict | None:
+    if exercise_id in BY_ID:
+        return BY_ID[exercise_id]
+    match = re.fullmatch(r"lex-(cet[46])-([a-z][a-z'-]{0,59})", exercise_id or "")
+    if not match:
+        return None
+    book, word = match.groups()
+    item = detail(word, book)
+    if not item or book not in item["books"]:
+        return None
+    nuclei = [p for p in item["phoneme_tips"] if p["stress"] is not None]
+    if not nuclei:
+        return None
+    stress = next((i for i, p in enumerate(nuclei) if p["stress"] == 1), 0)
+    return {
+        "id": exercise_id,
+        "kind": "word_stress",
+        "title": word,
+        "text": word,
+        "display": word,
+        "context": item["zh"],
+        "ipa": item.get("ipa", ""),
+        "syllables": [p["ipa"] for p in nuclei],
+        "stress_index": stress,
+        "pronunciation": " ".join(p.rstrip("012") for p in item["phones"]),
+        "tip": (f"重音在第 {stress + 1} 个音节。" if len(nuclei) > 1 else "")
+        + nuclei[stress]["tip"],
+        "reference_available": item["reference_available"],
+    }

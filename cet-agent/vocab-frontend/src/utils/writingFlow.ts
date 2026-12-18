@@ -30,6 +30,7 @@ export function advanceWritingFlow(previous: WritingFlow, node: string, data: an
 export interface WritingNodeMetric { label: string; value: string; kind: 'score' | 'evidence' | 'measurement' }
 const numeric = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const validScore = (value: unknown): value is number => numeric(value) && value >= 1 && value <= 15
+export const isWritingScore = (value: unknown): value is number => validScore(value) && Number.isInteger(value)
 
 /** Keep the event's own measurements; evidence agents have no independent grade. */
 export function writingNodeMetrics(node: string, data: any): WritingNodeMetric[] {
@@ -57,9 +58,9 @@ export function writingNodeMetrics(node: string, data: any): WritingNodeMetric[]
   }
   if (['fuse', 'chief_examiner', 'score_dimensions'].includes(node) && data.final_result?.route !== 'invalid') {
     const final = data.final_result
-    if (node !== 'score_dimensions') return validScore(final?.score) ? [score(node === 'fuse' ? '融合分' : '裁决分', final.score)] : []
+    if (node !== 'score_dimensions') return isWritingScore(final?.score) ? [score(node === 'fuse' ? '融合分' : '裁决分', final.score)] : []
     const dimensions: Record<string, string> = { content_relevance: '内容', structure_logic: '结构', vocabulary_richness: '词汇', grammar_accuracy: '语法', coherence: '连贯' }
-    return Object.entries(dimensions).flatMap(([code, label]) => validScore(final?.dimensions?.[code]) ? [score(label, final.dimensions[code])] : [])
+    return Object.entries(dimensions).flatMap(([code, label]) => isWritingScore(final?.dimensions?.[code]) ? [score(label, final.dimensions[code])] : [])
   }
   if (['language_evidence', 'task_content_evidence', 'coherence_evidence'].includes(node)) {
     const findings = data[node]?.findings

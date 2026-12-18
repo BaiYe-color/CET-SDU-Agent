@@ -12,7 +12,6 @@ const sections = [
   { key: 'listening', path: '/listening', label: '听力' },
   { key: 'translation', path: '/translation', label: '翻译' },
   { key: 'writing', path: '/writing', label: '作文' },
-  { key: 'coach', path: '/coach', label: '真题带练' },
   { key: 'exam', path: '/exam', label: '限时模考' },
   { key: 'speaking', path: '/speaking', label: '口语' },
   { key: 'pronunciation', path: '/pronunciation', label: '发音训练' },

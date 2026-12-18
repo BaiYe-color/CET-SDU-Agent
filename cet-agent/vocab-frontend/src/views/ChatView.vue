@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import RetrievalSources from '@/components/RetrievalSources.vue'
+import { readSources } from '@/utils/retrieval'
 import { computed, defineComponent, h, nextTick, onMounted, ref, watch, type VNodeChild } from 'vue'
 import { marked } from 'marked'
 import { useRoute, useRouter } from 'vue-router'
@@ -10,12 +12,9 @@ import HomeTask from '@/components/personal/HomeTask.vue'
 import { constraints } from '@/components/personal/overview'
 import RhineLoop from '@/components/RhineLoop.vue'
 import TopNav from '@/components/TopNav.vue'
-import LearningModel from '@/components/LearningModel.vue'
 import { motionAllowed } from '@/composables/studyMotion'
 import { useClickEffect } from '@/composables/useClickEffect'
 import { activeMethod, teaching, refreshTeaching, setTeaching } from '@/composables/teaching'
-import MethodClock from '@/components/MethodClock.vue'
-import MethodWorkshop from '@/components/MethodWorkshop.vue'
 
 const level = ref(currentLevel())
 const dailyMinutes = ref<number>()
@@ -34,7 +33,7 @@ const assistant = computed(() => route.query.assistant === '1' && !route.query.s
 const selectedMethod = computed(() => {
   if (translation.value || assistant.value) return undefined
   const explicit = route.query.skill
-  return teaching.methods.find(method => method.id === (explicit || teaching.activeId))
+  return explicit ? teaching.methods.find(method => method.id === explicit) : activeMethod.value
 })
 const temporary = computed(() => !!route.query.skill)
 const unavailable = computed(() => temporary.value && !selectedMethod.value)
@@ -44,9 +43,9 @@ const atStart = computed(() => !chat.value.messages.length && !chat.value.stream
 const homeVisible = computed(() => !temporary.value && !translation.value &&
   (atStart.value || chat.value.onHome || !!chat.value.resume))
 const canResume = computed(() => !!chat.value.resume || !atStart.value)
-const showTide = computed(() => homeVisible.value && !selectedMethod.value && motionAllowed.value)
+const showTide = computed(() => homeVisible.value && motionAllowed.value)
 const composing = ref(false)
-const working = computed(() => composing.value || !!chat.value.input.trim() || !!selectedMethod.value)
+const working = computed(() => composing.value || !!chat.value.input.trim()  )
 const checkingMethod = ref(false)
 function destination(path: string) {
   return assistant.value && path === '/?practice=translation' ? path + '&assistant=1' : path
@@ -68,7 +67,7 @@ function returnHome(event?: MouseEvent) {
     if (translation.value) {
       home.resume = { query: { ...query, practice: 'translation' }, label: '继续翻译练习' }
     } else if (selectedMethod.value) {
-      home.resume = { query: { skill: selectedMethod.value.id }, label: '继续带练 · ' + selectedMethod.value.title }
+      home.resume = { query: { skill: selectedMethod.value.id }, label: '继续对话 · ' + selectedMethod.value.title }
     } else {
       home.onHome = true
     }
@@ -97,14 +96,7 @@ watch(chat, (_, previous) => {
 
 function leaveMethod() {
   if (route.query.skill) void router.replace({query: { ...route.query, skill:undefined }})
-  else void setTeaching(null)
-}
-function stepPrompt(i:number) {
-  chat.value.step = i
-  if (!chat.value.input.trim() || /^请用当前方法带我练习第 \d+ 步。先出一道题，等我作答。$/.test(chat.value.input)) {
-    chat.value.input = '请用当前方法带我练习第 ' + (i + 1) + ' 步。先出一道题，等我作答。'
-  }
-  answerBox.value?.focus()
+  else void setTeaching(null, selectedMethod.value?.category)
 }
 watch(() => route.query.skill, async id => {
   checkingMethod.value = !!id
@@ -117,7 +109,7 @@ const practice = [
   { path: '/wordbook', text: '背单词', hint: '词表与生词本', icon: 'M4 6h8q4 0 4 4 0-4 4-4h8v19h-8q-4 0-4 3 0-3-4-3H4zM16 10v18M8 12h4m-4 5h4m8-5h4m-4 5h4' },
   { path: '/listening', text: '听力精听', hint: '逐句对照字幕', icon: 'M4 22v-5a12 12 0 1 1 24 0v5M4 17h5v10H7a3 3 0 0 1-3-3zm24 0h-5v10h2a3 3 0 0 0 3-3zM13 16v5m3-8v11m3-8v5' },
   { path: '/translation', text: '翻译练习', hint: '热词、逐句与段落', icon: 'M3 7h16M11 3v4m5 0Q14 18 4 22m2-11q2 6 8 9m2 8 6-16 6 16m-10-5h8' },
-  { path: '/pronunciation', text: '单词跟读', hint: '听示范，练发音', icon: 'M11 9a5 5 0 0 1 10 0v7a5 5 0 0 1-10 0zM6 14v2a10 10 0 0 0 20 0v-2M16 26v3m-5 0h10M11 10h4m-4 4h4' },
+  { path: '/pronunciation', text: '发音训练', hint: '听示范，练发音', icon: 'M11 9a5 5 0 0 1 10 0v7a5 5 0 0 1-10 0zM6 14v2a10 10 0 0 0 20 0v-2M16 26v3m-5 0h10M11 10h4m-4 4h4' },
   { path: '/writing?mode=review', text: '作文评审', hint: '多智能体评分', icon: 'M17 5H5v23h21V17M11 21l1-5L25 3l4 4-13 13zM21 7l4 4M10 24h11' },
   { path: '/games', text: '学习游戏', hint: '在游戏中练习', icon: 'M10 8h12q5 0 6 5l2 10q0 5-4 3l-5-5H11l-5 5q-4 2-4-3l2-10q1-5 6-5ZM7 15h6m-3-3v6m10-2h2m1-3h2' },
 ]
@@ -130,11 +122,6 @@ function prepare(question: string) {
   if (chat.value.input.trim()) return
   chat.value.input = question
   answerBox.value?.focus()
-}
-function discussTask(question:string) {
-  const current=chat.value.input
-  if (!current.includes(question)) chat.value.input=question+(current.trim()?'\n'+current:'')
-  nextTick(()=>answerBox.value?.focus())
 }
 
 onMounted(async () => {
@@ -213,7 +200,6 @@ function reset() {
   chat.value.input = ''
   chat.value.pending = ''
   chat.value.currentMode = null
-  chat.value.step = 0
 }
 
 async function scrollToBottom() {
@@ -310,6 +296,7 @@ function handleSseFrame(session: Chat, raw: string, question: Message, reply: Me
     if (typeof parsed.mode === 'string') session.currentMode = parsed.mode
     if (parsed.guided) session.guided = true
     reply.links = chatLinks(parsed.links)
+    reply.references = readSources(parsed.references)
     if (parsed.local_only === true || parsed.mode === 'personal') {
       question.local_only = reply.local_only = true
     }
@@ -344,7 +331,7 @@ function handleSseFrame(session: Chat, raw: string, question: Message, reply: Me
       </Transition>
       <RouterLink v-if="selectedMethod" class="current-teacher" to="/skills">{{selectedMethod.title}}</RouterLink>
       <RouterLink v-if="selectedMethod && !temporary" class="art-link" to="/?assistant=1">自由对话</RouterLink>
-      <RouterLink v-if="assistant && !translation && teaching.activeId" class="art-link" to="/">返回方法讲解</RouterLink>
+      <RouterLink v-if="assistant && !translation && activeMethod" class="art-link" to="/">返回方法讲解</RouterLink>
       <button v-if="selectedMethod && !temporary" class="reset-btn" :disabled="teaching.busy" @click="leaveMethod">恢复默认讲解</button>
       <div class="controls">
         <span v-if="chat.currentMode && !homeVisible" class="mode-chip">{{ modeLabel }}</span>
@@ -362,29 +349,11 @@ function handleSseFrame(session: Chat, raw: string, question: Message, reply: Me
       <section v-if="translation" class="method-plan translation-plan">
         <header><strong>{{ level }} · 汉译英练习</strong><RouterLink class="art-link" :to="assistant ? '/?assistant=1' : '/'">返回原对话</RouterLink></header>
         <h2 v-if="atStart">先试译，再对照</h2>
-        <p v-if="atStart">确认下方提问后点发送。收到题目后，先独立翻译，再提交译文查看建议。</p>
-        <p>学习轨迹只记录翻译对话参与情况，不计入考试评分。</p>
-      </section>
-      <section v-else-if="selectedMethod && route.query.skill" class="method-plan">
-        <header><RouterLink class="art-link" to="/skills">方法市场</RouterLink><button type="button" @click="leaveMethod">结束带练</button></header>
-        <h2>{{selectedMethod.title}}</h2>
-        <p v-if="atStart">{{selectedMethod.summary}}</p>
-        <p v-if="selectedMethod.course" class="course-attribution">
-          {{ selectedMethod.course.teacher }} · {{selectedMethod.course.basis}}
-          <a :href="selectedMethod.source" class="art-link" target="_blank" rel="noopener noreferrer">对照原课</a>
-        </p>
-        <MethodClock :level="level" :method-id="selectedMethod.id" :suggested="selectedMethod.course?.minutes" />
-        <MethodWorkshop v-if="selectedMethod.workshop && atStart" :key="level+':'+selectedMethod.id" :level="level" :lesson="selectedMethod.workshop" :method-id="selectedMethod.id" coaching @discuss="discussTask"/>
-        <div class="lesson-steps">
-          <button v-for="(step,i) in selectedMethod.steps" :key="i" :aria-pressed="chat.step === i" @click="stepPrompt(i)">
-            <span>{{i+1}}</span>{{step}}
-          </button>
-        </div>
       </section>
       <div v-else-if="unavailable" role="status" class="method-plan">
-        {{ checkingMethod ? '正在载入带练…' : teaching.failed ? '无法载入带练。' : '该方法未安装或已下架。' }}
+        {{ checkingMethod ? '正在载入方法…' : teaching.failed ? '无法载入方法。' : '该方法未安装或已下架。' }}
         <RouterLink to="/skills">返回方法市场</RouterLink>
-        <button type="button" @click="leaveMethod">退出带练</button>
+        <button type="button" @click="leaveMethod">返回首页</button>
       </div>
       <Transition name="chat-panel" :css="motionAllowed">
         <div v-if="homeVisible" key="home" class="chat-start">
@@ -400,7 +369,7 @@ function handleSseFrame(session: Chat, raw: string, question: Message, reply: Me
             </div>
             <RhineLoop :class="{ 'tide-scene': showTide }" :running="showTide && !working" />
           </section>
-          <HomeTask v-if="!selectedMethod" :key="level" :level="bookFromLevel(level)" @budget="dailyMinutes=$event" />
+          <HomeTask :key="level" :level="bookFromLevel(level)" @budget="dailyMinutes=$event" />
           <nav aria-label="常用练习" class="practice-links">
             <RouterLink v-for="(item,index) in practice" :key="item.path" :to="destination(item.path)" class="practice-entry">
               <span class="module-no" aria-hidden="true">MODULE 0{{ index+1 }}</span>
@@ -416,8 +385,9 @@ function handleSseFrame(session: Chat, raw: string, question: Message, reply: Me
             <div v-if="m.role==='user' || m.guided" class="bubble prose plain-message">{{ m.content }}</div>
             <div v-else class="bubble prose">
               <ReplyMarkdown :content="m.content" />
+              <RetrievalSources :items="m.references" />
               <nav v-if="m.links?.length" class="reply-links" aria-label="相关页面">
-                <RouterLink v-for="link in m.links" :key="link.path" :to="destination(link.path)">{{ link.title }} <span aria-hidden="true">↗</span></RouterLink>
+                <RouterLink v-for="link in m.links" :key="link.path" :to="destination(link.path)">{{ link.title }} <svg class="ht-arrow" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 16 16 4M5 4h11v11"/></svg></RouterLink>
               </nav>
             </div>
           </div>
@@ -436,14 +406,13 @@ function handleSseFrame(session: Chat, raw: string, question: Message, reply: Me
           <template v-if="!selectedMethod">
             <button v-for="[title, question] in starters" :key="title" type="button" :disabled="!!chat.input.trim()" @click="prepare(question)">{{ title }}</button>
           </template>
-          <RouterLink v-else class="art-link" to="/?assistant=1">询问系统用法、学习轨迹和能力画像 →</RouterLink>
-          <details class="study-companion-toggle">
-            <summary>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3v4M9 3h6M4 7h16v13H4zM9 12v3m6-3v3M1 11v5m22-5v5"/></svg>
-              学习伙伴
-            </summary>
-            <LearningModel class="chat-study-mascot" model="study-mascot" alt="捧着书向你挥手的学习伙伴" interactive compact />
-          </details>
+          <RouterLink v-else class="art-link" to="/?assistant=1">自由对话 →</RouterLink>
+          <RouterLink class="study-partner" to="/speaking" aria-label="学习伙伴">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 14v-2a8 8 0 0 1 16 0v3m-1 3.5c0 2-2 2.5-5 2.5M4 11H3a1 1 0 0 0-1 1v4a2 2 0 0 0 2 2h2v-7H4zm16 0h1a1 1 0 0 1 1 1v4a2 2 0 0 1-2 2h-2v-7h2zM10 10v3m4-3v3"/>
+            </svg>
+            学习伙伴
+          </RouterLink>
         </div>
       </Transition>
       <form @submit.prevent="send()" class="composer-form">
@@ -456,14 +425,14 @@ function handleSseFrame(session: Chat, raw: string, question: Message, reply: Me
           rows="2"
           :disabled="chat.streaming || unavailable"
           aria-label="向首页助手提问"
-          :placeholder="translation ? '输入译文或提出问题…' : selectedMethod ? '输入练习问题或答案…' : '问系统怎么用、查看学习记录，或聊聊其他话题…'"
+          :placeholder="translation ? '输入译文或提出问题…' : selectedMethod ? '输入练习问题或答案…' : '输入问题…'"
         ></textarea>
         <button type="submit" :disabled="chat.streaming || unavailable || checkingMethod || teaching.busy || !chat.input.trim()">
           <svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="m3 11 18-8-7 18-3-7-8-3Zm8 3L21 3"/></svg>
           发送
         </button>
       </form>
-      <p class="hint"><span>RHINE LAB &nbsp; / &nbsp; CET AGENT V2.1</span><span>Enter 发送 &nbsp;·&nbsp; Shift + Enter 换行</span></p>
+      <p class="hint"><span>RHINE LAB &nbsp; / &nbsp; CET AGENT V2.1</span></p>
     </footer>
   </div>
 </template>
@@ -474,12 +443,5 @@ function handleSseFrame(session: Chat, raw: string, question: Message, reply: Me
 .method-plan { position:relative; z-index:1; width:100%; flex:none; box-sizing:border-box; color:var(--cet-ink); border-radius:18px; background:var(--cet-surface); padding:clamp(16px,3vw,36px); border:1px solid var(--cet-line); }
 .method-plan header { display:flex; align-items:center; justify-content:space-between; }
 .method-plan h2 { font-size:clamp(22px,3vw,34px); margin:12px 0 5px; }
-.method-plan p { color:var(--cet-muted); margin:0 0 18px; }
-.translation-plan p:last-child { margin:10px 0 0; font-size:14px; }
-.method-plan .course-attribution { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:10px; font-size:13px; }
 .method-plan button { border:1px solid var(--cet-line); border-radius:12px; background:var(--cet-surface); color:var(--cet-text); padding:10px 14px; text-align:left; font:inherit; font-size:14px; cursor:pointer; }
-.method-plan button[aria-pressed=true] { background:var(--cet-brand-tint); border-color:var(--cet-brand); color:var(--cet-brand-deep); }
-.lesson-steps { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin-top:10px; }
-.lesson-steps button { display:flex; align-items:center; gap:12px; overflow-wrap:anywhere; }
-.lesson-steps span { display:grid; place-items:center; border-radius:50%; background:var(--cet-brand); color:var(--cet-brand-fg); width:24px; height:24px; flex-shrink:0; }
 </style>

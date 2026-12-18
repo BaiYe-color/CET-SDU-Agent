@@ -22,7 +22,7 @@ h1,h2,h3,p,form { margin:0 }
 h1 { font-size:30px; line-height:1.25 }
 h2 { font-size:clamp(21px,1.65vw,25px); line-height:1.7; text-wrap:pretty }
 h3 { font-size:18px; line-height:1.5 }
-button,input,textarea,select {
+button,a.rl-action,input,textarea,select {
   color:inherit;
   font:inherit;
   background:var(--rl-raised);
@@ -30,7 +30,7 @@ button,input,textarea,select {
   border-radius:var(--rl-control);
 }
 button,select,summary { cursor:pointer }
-button {
+button,a.rl-action {
   display:inline-flex;
   justify-content:center;
   align-items:center;
@@ -42,7 +42,8 @@ button {
 button:disabled,select:disabled { opacity:.56 }
 .tr-icon,.rhine-icon { width:19px; height:19px; flex:none }
 .tr-icon { fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
-a,summary { color:var(--rl-ok); font-weight:600; text-decoration:none }
+a.rl-action { max-width:100%; justify-self:start; text-align:left; text-decoration:none; overflow-wrap:anywhere }
+summary { color:var(--rl-ok); font-weight:600 }
 summary { width:fit-content; padding-block:7px }
 .mono { font:600 14px/1.5 var(--rl-sans); font-variant-numeric:tabular-nums; letter-spacing:.03em }
 .tr-link,.tr-search,.tr-timer,.tr-tree-action { color:var(--rl-ok); border-color:var(--edge); background:var(--rl-raised) }
@@ -55,7 +56,8 @@ summary { width:fit-content; padding-block:7px }
   gap:12px;
 }
 .tr-top,.tr-label,.tr-footer,.tr-head,.tr-index header,.tr-reference,.tr-guidance { justify-content:space-between }
-.tr-top { margin-bottom:20px }
+.tr-top { margin-bottom:20px; flex-wrap:wrap }
+.tr-utils { flex-wrap:wrap }
 .tr-title { align-items:baseline }
 .tr-title .mono { letter-spacing:.15em; position:relative; color:var(--rl-muted) }
 .tr-title .mono::after { content:""; position:absolute; height:3px; bottom:-4px; left:0; right:2px; background:var(--rl-stripe) }
@@ -239,7 +241,7 @@ textarea { resize:vertical; min-height:104px }
 .tr-dialog .tr-primary { margin-left:0 }
 .tr-destructive { background:var(--rl-error); border-color:var(--rl-error); color:var(--rl-panel) }
 @media (hover:hover) {
-  .tr button:not(:disabled,[aria-pressed=true],[aria-current],.tr-primary,.tr-tree-action):hover { background:var(--rl-hover); color:var(--rl-ok) }
+  .tr a.rl-action:hover,.tr button:not(:disabled,[aria-pressed=true],[aria-current],.tr-primary,.tr-tree-action):hover { background:var(--rl-hover); color:var(--rl-ok) }
   .tr button:not(:disabled).tr-erase:hover { color:var(--rl-error); background:var(--cet-verdict-bad-bg) }
   .tr :is(.tr-primary,.tr-tree-action):not(:disabled,.tr-destructive):hover { background:color-mix(in srgb,var(--rl-button) 85%,var(--rl-ink)); }
   .tr .tr-destructive:not(:disabled):hover { background:color-mix(in srgb,var(--rl-ink) 18%,var(--rl-error)) }
@@ -339,7 +341,7 @@ textarea { resize:vertical; min-height:104px }
 
 
 .tr-nav [aria-pressed=true] { box-shadow:inset 4px 0 var(--rl-orange) }
-.tr button:not(:disabled):hover { border-color:var(--rl-orange) }
+.tr a.rl-action:hover,.tr button:not(:disabled):hover { border-color:var(--rl-orange) }
 .tr .mono,.tr-meter { font-family:var(--rl-mono); letter-spacing:.06em }
 
 .tr-nav{scroll-margin-top:calc(var(--cet-nav-h) + 10px)}

@@ -17,7 +17,6 @@ html[data-rhine] #app .progress-page .lr-desk {
   & button:disabled {opacity:.56;cursor:default;}
   & button.lr-main {background:var(--rl-ink);color:var(--rl-panel);border-color:var(--rl-ink);padding:11px 19px;}
   & button.lr-main:hover {background:var(--rl-link);}
-  & button.lr-text {background:none;color:var(--rl-link);border-color:transparent;padding-inline:5px;}
   & button.lr-wide {width:100%;margin-top:12px}
   & button.lr-danger {color:var(--rl-error);border-color:var(--rl-error)}
   & a {color:var(--rl-link);font-weight:600;}
@@ -56,7 +55,6 @@ html[data-rhine] #app .progress-page .lr-desk {
   & .lr-check-effect {font-size:14px;color:var(--rl-text);}
   & .lr-check-effect b {margin-right:8px;}
   & .lr-check-effect .lr-actions {margin:6px -5px -7px}
-  & .lr-check-effect .lr-text {font-size:13px;}
   & .lr-divider {padding-top:15px;border-top:1px solid var(--rl-line);margin-top:18px;}
   & .lr-slot {flex:1 1 190px;}
   & .lr-entry {border-top:1px solid var(--rl-line);padding-block:14px;}
@@ -67,6 +65,19 @@ html[data-rhine] #app .progress-page .lr-desk {
   & .lr-good,& .lr-next {color:var(--rl-ok);}
   & .lr-metric {display:block;width:100%;text-align:left;padding:15px 0;border:0;border-top:1px solid var(--rl-line);background:transparent;}
   & .lr-metric:hover {background:var(--rl-bg);}
+  & .lr-metric .lr-action {
+    display:inline-flex;align-items:center;justify-content:center;gap:4px;
+    padding:4px 6px 4px 9px;border:1px solid var(--rl-line);border-radius:var(--rl-control,4px);
+    background:var(--rl-panel);color:var(--rl-ink);font:650 13px/1.35 var(--rl-sans);
+    white-space:nowrap;transition:color .16s,border-color .16s,background-color .16s;
+  }
+  & .lr-metric:is(:hover,:focus-visible) .lr-action {
+    color:var(--rl-link);background:var(--rl-tint);border-color:var(--rl-link);
+  }
+  & :is(.lr-actions,.lr-entry,.lr-cohort) a {display:inline-flex;}
+  & .lr-cohort .rl-action {margin-top:6px;}
+  & :is(.lr-actions,.lr-entry,.lr-cohort) a, & .lr-mobile-evidence {box-sizing:border-box;align-items:center;justify-content:center;max-width:100%;text-align:center;padding:8px 13px;min-height:37px;border:1px solid var(--rl-line);border-radius:2px;color:var(--rl-ink);background:var(--rl-panel);text-decoration:none;font:600 14px/1.35 var(--rl-sans);}
+  & :is(.lr-actions,.lr-entry,.lr-cohort) a:is(:hover,:focus-visible), & .lr-mobile-evidence:is(:hover,:focus-visible) {border-color:var(--rl-orange);color:var(--rl-ink);background:var(--rl-tint);}
   & .lr-metric[aria-pressed=true] {padding-inline:13px;background:var(--rl-tint);box-shadow:inset 3px 0 var(--rl-orange);}
   & .lr-metric .lr-row:last-child {margin-top:6px;}
   & .lr-metric strong {font-size:15px;}
@@ -112,7 +123,7 @@ html[data-rhine] #app .progress-page .lr-archive {
 @media(max-width:890px){
   html[data-rhine] #app .progress-page .lr-desk {
     & .lr-grid {grid-template-columns:minmax(0,1fr);}
-    & .lr-mobile-evidence {display:inline-block;font-size:13px;}
+    & .lr-mobile-evidence {display:inline-flex;margin-top:6px;}
     & .lr-filters {grid-template-columns:repeat(2,minmax(0,1fr));}
     & .lr-art {width:17%;}
     & .lr-mast {align-items:flex-start;}

@@ -4,7 +4,7 @@ import EssayStudio from '../essayBlocks/EssayStudio.vue'
 import { createDraft, join, family, detach, restore, missingPiece, warnings } from '../essayBlocks/composition'
 import { breaks, chainFor, inlet, outlet, plan, repairOrder, stepPosition } from '../essayBlocks/connections'
 import { examples } from '../essayBlocks/content'
-import { outline, profile } from '../essayBlocks/notch'
+import { blockShape, outline, profile } from '../essayBlocks/notch'
 
 describe('按论述关系拼接', () => {
   it('保留可选顺序、整段移动、切换句型和草稿语料', () => {
@@ -139,7 +139,7 @@ describe('按论述关系拼接', () => {
     for (const id of [6,7,8]) expect(anchors(id)).toEqual([width/2-18,width-4,width/2+18,4])
     expect(anchors(5)).toEqual([12,width-4,48,4])
   })
-  it('跨色相邻积木直接咬合，结尾随最后一块对齐', async () => {
+  it('跨色相邻积木直接咬合，积木库和画布上的接口始终相同', async () => {
     const studio=mount(EssayStudio,{props:{level:'CET-6',busy:false,model:'',modelName:'',mode:'local'}})
     try {
       await studio.get('.sample').trigger('click')
@@ -152,12 +152,18 @@ describe('按论述关系拼接', () => {
         if (i===0 || i===blocks.length-1) continue
         const svg=block.get('.block-outline')
         expect(svg.attributes('data-in')).toBe(expected)
-        expected=profile(family(Number(block.attributes('data-block')))).bottom
+        const id=Number(block.attributes('data-block'))
+        expect(svg.attributes('data-in')).toBe(blockShape(id).top)
+        expected=blockShape(id).bottom
         expect(svg.attributes('data-out')).toBe(expected)
       }
       expect(frame.attributes('data-out')).toBe(expected)
       for (const id of [8,7,6]) await studio.get(`[data-block="${id}"] .remove`).trigger('click')
-      expect(frame.attributes('data-out')).toBe('right')
+      expect(frame.attributes('data-out')).toBe(blockShape(1).bottom)
+      expect(studio.get('[data-block="4"] .block-outline').attributes('data-out')).toBe(frame.attributes('data-out'))
+      expect(blockShape(5).bottom).toBe(blockShape(6).top)
+      expect(blockShape(7).bottom).toBe(blockShape(8).top)
+      expect(blockShape(7).bottom).not.toBe(blockShape(6).top)
     } finally {
       studio.unmount()
       localStorage.removeItem('cet-essay-studio-v2-CET-6')

@@ -28,6 +28,7 @@ from backend.agent.text_client import text_client
 from backend.agent.openai_compat import chat_completion_controls
 from backend.agent.prompts import build_system_prompt
 from backend.config import settings
+from backend.rag import retrieve
 from backend.listening.tag_pipeline import TAG_VOCAB
 
 log = logging.getLogger("cet-agent.listening.generate")
@@ -214,7 +215,9 @@ async def generate_passage(
         raise ValueError("question_count must be between 1 and 10")
 
     system = build_system_prompt(mode="listening")
-    user = _build_user_prompt(level, section, topic_tag, scene_hint, question_count)
+    references = await retrieve(level, "listening", " ".join(filter(None, (topic_tag, scene_hint))), section)
+    base_prompt = _build_user_prompt(level, section, topic_tag, scene_hint, question_count) + references.prompt()
+    user = base_prompt
 
     route = settings.text_model()
     if route.protocol == "disabled":
@@ -252,7 +255,7 @@ async def generate_passage(
         if obj is None:
             log.warning("attempt %d: JSON not extractable; raw head: %r", attempt, raw[:200])
             user = (
-                _build_user_prompt(level, section, topic_tag, scene_hint, question_count)
+                base_prompt
                 + "\n\nPrevious attempt failed: response was not valid JSON. "
                   "Output ONLY the JSON object this time."
             )
@@ -267,7 +270,7 @@ async def generate_passage(
             log.warning("attempt %d: validation failed: %s", attempt, e)
             last_err = e
             user = (
-                _build_user_prompt(level, section, topic_tag, scene_hint, question_count)
+                base_prompt
                 + f"\n\nPrevious attempt failed validation: {e}. "
                   "Fix and output ONLY the JSON object this time."
             )
@@ -277,6 +280,9 @@ async def generate_passage(
         if topic_tag and topic_tag not in payload["tags"]:
             payload["tags"] = [topic_tag] + payload["tags"][:2]
         payload["model_name"] = model
+        payload.pop("references", None)
+        if references.items:
+            payload["references"] = references.evidence()
         return payload
 
     raise ValueError(

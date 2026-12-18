@@ -9,7 +9,6 @@ import ShadowingPlayer from './ShadowingPlayer.vue'
 const props = defineProps<{ level: SpeakingLevel }>()
 const selected = ref<ShadowingClip | null>(null)
 const clips = computed(() => shadowingClips.filter(clip => clip.level === props.level))
-const liveActionCount = computed(() => clips.value.filter(clip => clip.medium === 'live-action').length)
 const difficultyLabels: Record<ShadowingClip['difficulty'], string> = {
   beginner: '入门',
   intermediate: '进阶',
@@ -47,10 +46,6 @@ function goBack() {
   <main v-else class="shadow-library" aria-labelledby="shadow-library-title">
     <header class="shadow-library-heading">
       <h1 id="shadow-library-title">影视跟读</h1>
-      <p>{{ level === 'cet4' ? '四级' : '六级' }} · {{ clips.length }} 段原版对白</p>
-      <p v-if="clips.length" class="shadow-library-mix">
-        真人 {{ liveActionCount }} 段 · 动画 {{ clips.length - liveActionCount }} 段
-      </p>
     </header>
     <div v-if="clips.length" class="shadow-library-grid">
       <article v-for="(clip, index) in clips" :key="clip.id" class="shadow-library-card">
@@ -81,8 +76,6 @@ function goBack() {
 .shadow-library { box-sizing: border-box; width: min(1080px, 100% - 40px); margin: 0 auto; padding-top: clamp(30px, 6vw, 70px); }
 .shadow-library-heading { max-width: 650px; margin-bottom: 28px; }
 .shadow-library-heading h1 { color: var(--cet-ink); font: 550 clamp(30px, 5vw, 48px)/1.1 var(--cet-font); margin: 0 0 12px; }
-.shadow-library-heading p { margin: 0; color: var(--cet-muted); }
-.shadow-library-heading .shadow-library-mix { margin-top: 5px; font-size: 14px; }
 .shadow-library-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
 .shadow-library-card {
   display: flex; flex-direction: column;

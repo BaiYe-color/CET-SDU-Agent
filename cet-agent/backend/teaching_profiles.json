@@ -1,0 +1,572 @@
+{
+  "reading-evidence": {
+    "principle": "两个选项讲的事相同，差别常在作者愿意把话说到什么程度。把人群、条件和语气放回结论里，就能看清选项多承诺了什么。否定落在“有证据”上时，结论仍有可能成立。否定落在现象本身时，作者才对现象作了否定判断。",
+    "when": "适合仔细阅读中两个选项只差范围、把握程度或否定位置的题。若题干问某位受访者的看法，判断力度以这位受访者的话为准。",
+    "checks": [
+      "若选项把 some 换成 most，回查原文有没有过半的依据。只知道其中一部分符合，就保留“部分”这个范围。",
+      "若原句含 may 或 might，试想效果没有出现时原句是否仍成立。若仍成立，断言必然有效的选项就说得过满。",
+      "若选项删掉了 if 后的条件，检查原文是否也讨论了条件不满足的情形。找不到依据时，把条件补回结论。",
+      "若原文说 no evidence of a benefit，试问研究能否排除有益的可能。缺少这种依据时，结论只能写成“尚未证实有益”。"
+    ],
+    "pitfall": "语气弱也可能偷换对象。原文明确说参加者都交了报告，选项却说旁听者可能交了报告，哪怕用了 might，也缺少对旁听者的证据。",
+    "example": {
+      "source": "Captions may help beginners follow fast speech in English. It is unclear whether fluent speakers of English benefit.",
+      "contrast": "Captions help beginners at any speaking speed and do nothing for fluent speakers.",
+      "revision": "Captions might make fast English easier for beginners to follow. The benefit for fluent speakers is uncertain.",
+      "why": "may 和 fast 分别限制了把握程度和语速。unclear 说明英语流利的人能否受益仍无定论，不能据此断言字幕对他们毫无帮助。"
+    },
+    "before": "把题干所问的人群放回原句，圈出表示可能、否定和条件的词。哪一处会改变你能下的结论？",
+    "after": "把所选项最强的那个词换回原文措辞，看看适用人群、条件或把握程度有没有变化。"
+  },
+  "reading-match": {
+    "principle": "一篇长文里的多条陈述往往共用主题词。把它们放在一起看，才容易发现哪些细节真正能分段。同一件事的动因、实施办法和意外结果可能各占一段。把具体对象和题干独有的事实配在一起，能分清每段究竟承载了哪条信息。",
+    "when": "适合长篇匹配中几条陈述围绕同一事件、多个段落反复出现同一名称的情况。若只看到节选，可以确认局部对应，无法排除未展示的段落。",
+    "checks": [
+      "若一个词出现在好几条陈述里，试着遮住它。剩下的内容若仍能分出各题，就用那些不同的目的、限制或结果找段落。",
+      "若两条线索只是同一名称和它的缩写，只算命中一处。另一处要能补出这件事发生的时间、缘由或具体变化。",
+      "若两段都写同一事件，分别用“为什么发生”和“发生后怎样”试问。只交代后果的段落，不能替题干补出事前动机。",
+      "若两题都指向同一段，按题目规则核对能否复用。允许复用时，能为每题各自找到完整依据就保留同一段号。"
+    ],
+    "pitfall": "剩下一个没用过的段号，容易让人把最后一题硬塞进去。把那段和已有候选段各自能解释的半句摆在一起，缺了关键事实的段落仍要舍弃。",
+    "example": {
+      "source": "同篇有两条陈述。The market moved to make room for more stalls. The move made access easier for wheelchair users.",
+      "contrast": "The new market entrance has no steps, so wheelchair users can now get in more easily. 把两条都配给这一段。",
+      "revision": "The market relocated because it needed space for extra stands. 这一段解释了市场为何搬迁，写入口的那段对应通行改善。",
+      "why": "两段都写市场。extra stands 对应 more stalls，because 说明扩充摊位是搬迁动因。can now get in more easily 只说明搬迁后的便利。"
+    },
+    "before": "把几条陈述并排看，暂时划去共用的主题词。每条还剩哪个具体对象和哪件独有的事？",
+    "after": "挑出共用关键词的陈述，分别指出所配段落支持它们的短语。遮住重复的名称，还能分清各题的依据吗？"
+  },
+  "bili-liang-rephrase": {
+    "principle": "阅读里的数量改写要保留比较的对象、单位和基准。占比把人数放在各自的群体里比较，人数还受群体大小影响。让两组的规模相差更大，看看原句成立时选项能否反过来。只要存在这种可能，选项就多作了一层推断。",
+    "when": "适合六级仔细阅读中沿用同一数字却改换人数、占比、降幅或终值的选项。题目只给相对大小时，可以判断比较方向，不必猜测具体人数。",
+    "checks": [
+      "若选项把 a larger share 改为 more people，找两组各自的总人数。总人数相同时可以比较人数，规模未知时只保留占比结论。",
+      "若数值跟在 fell by 后面，它说的是减少了多少。若选项换成 fell to，就核实这个数能否表示下降后的水平。",
+      "若比较的是两个百分比，直接相减得到百分点差。若选项写成相对增长率，还要用这个差除以原来的百分比，原值为零时不能这样算。",
+      "若两组规模可以变化，试让占比较高的那组小到实际人数更少。原句仍成立就能排除人数必然更多的说法。"
+    ],
+    "pitfall": "即使比较的量没变，nearly 和 more than 也可能改变结论。nearly half 还差一点才到一半，不能改写成 a majority。",
+    "example": {
+      "source": "The evening class was smaller than the morning class, but a larger share of its students asked for feedback.",
+      "contrast": "More evening students than morning students requested feedback.",
+      "revision": "A higher percentage of students requested feedback in the evening class than in the morning class.",
+      "why": "两班各以本班人数为分母。晚班占比更高，班级规模却更小，人数上的差距可能抵消占比上的优势。percentage 保留了原文实际比较的量。"
+    },
+    "before": "把原句和选项里的量各读成一句完整的话。谁和谁比，用什么单位，比较的是变化量还是结果？",
+    "after": "核对两边的比较基准。若选项换了单位，原文还提供了哪些能把两种量换算过来的信息？"
+  },
+  "bili-laowai-match": {
+    "principle": "追溯一项设计的来历时，原型通常只在少数段落出现，成品的名字却可能贯穿全文。一个少见的来源词能把视线引到候选段，真正能证明借鉴的还有表示设计依据的动词。主被动转换会改变出场顺序，原型和成品的角色始终不变。",
+    "when": "适合段落匹配中追问原型、灵感或技术来源的陈述。题干若只说两者外形相似，找出相似之处就够了，无须另加一层传承关系。",
+    "checks": [
+      "若成品名称反复出现，改找原型所属的行业、物种或工具。段中只写具体种名时，核实它是否属于题干说的那一类。",
+      "若候选段只用 resemble 或 look like 比较外形，检查有没有设计者采用、参照或改造的表述。只有相似之处就暂缓定段。",
+      "若原文用 was adapted from，把 from 后的名词放进“设计者参考了什么”。这个答案应当对应题干中提供灵感的一方。",
+      "若来源句用 it 或 that movement，代回上句的具体对象。原文只谈某个部件的运动方式时，把借鉴范围限定在这个部件上。"
+    ],
+    "pitfall": "出现得更早也不一定是后来设计的原型。若一段只排出两件发明的年代，另一段交代设计者采用了哪种构造，后者才能支持借鉴关系。",
+    "example": {
+      "source": "哪段能支持这条陈述？The way beetles fold their wings inspired the folding mechanism of a sunshade.",
+      "contrast": "When the sunshade folds up, it looks remarkably like a beetle closing its wings.",
+      "revision": "The designer studied how beetles fold their wings. The sunshade’s folding mechanism was modelled on that movement.",
+      "why": "looks like 只说明动作相像。was modelled on 交代了设计依据，that movement 指回甲虫折翼的动作，受启发的是遮阳篷的折叠机构。"
+    },
+    "before": "题干中谁提供了灵感，谁采用了它？找原型的不同叫法，再看候选段用什么词连接两者。",
+    "after": "用所配段落回答“原型是什么，成品的哪一部分借鉴了它”。能找到同时说明方向和范围的措辞吗？"
+  },
+  "bili-liu-bank": {
+    "principle": "空格左右的词决定句子还缺什么成分，词库里的原有形式决定谁能填进去。一个词即使中文意思贴切，也可能接不上后面的宾语。几个词都能组成完整句子时，前后文描述的变化方向、原因或转折往往能把它们分开。",
+    "when": "适合选词填空中同一词根有多种形式、同一空能放进几个近义词的情况。词库要求原词填入时，任何靠临时改词尾才成立的搭配都要排除。",
+    "checks": [
+      "若空前有 has 或 have，先看它在句中表示拥有还是帮助构成完成时。只有后者才要求与过去分词搭配。",
+      "若空格旁已有完整的主语和谓语，试问缺的是动作方式还是名词的性质。修饰动作可试副词，修饰名词可试形容词。",
+      "若候选动词后直接跟宾语，检查它能否直接带这个宾语。必须另加介词才能读通的词，不能按现有形式填入。",
+      "若两词都合语法，把相邻句中变化前后的状态说清楚。一个词若要求相反的变化方向，就算搭配常见也应排除。"
+    ],
+    "pitfall": "把 record 只放在名词一栏，会漏掉它作动词的用法。遇到兼类词，保留当前词形能承担的几种角色，等句法或其他空的用词限制足够明确再取舍。",
+    "example": {
+      "source": "The start date for applications is unchanged, but the deadline has been pushed back. The office has ___ the application period. 备选词有 extend、extension、extended、shortened。",
+      "contrast": "The office has shortened the application period.",
+      "revision": "The office has extended the application period.",
+      "why": "has 和后面的宾语之间需要过去分词，shortened 和 extended 都能接上。开始日期没变，截止日期推后，可申请的时间变长，所以 extended 才与上句相符。"
+    },
+    "before": "先用空格两边的词判断句子缺什么。若有几个词形都合适，找一句能区分它们含义的上下文。",
+    "after": "把所填原词连同前后的词一起读。它和谁搭配？相邻句里的哪处信息能排除另一个合语法的词？"
+  },
+  "bili-liang-locate": {
+    "principle": "定位句里的转折常把同一项措施对不同指标的影响放在一起。主句和让步从句都可能陈述事实，题干问的是哪个指标，决定哪半句能作答。把表示程度的词和它修饰的动词连着读，能防止把一项显著的改善挪给另一项。",
+    "when": "适合仔细阅读里已找到原句，仍会混淆两个指标或变化幅度的题。若题干问作者承认了什么好处，让步部分也可能直接给出答案。",
+    "checks": [
+      "若 although 后面和主句各有一个变化，分别找出变化的是谁或什么。题干只问其中一项，就用描述这一项的分句作答。",
+      "若转折后换成 it，试把前文的措施名称放回原位。主语没有换，也要核对后面的动词是否作用于另一个对象。",
+      "若看到 barely changed 或 did little to improve，把程度词连同动作一起复述成“几乎没变”或“改善甚微”，别把程度读成零。",
+      "若选项的动作和幅度都能在原文找到，检查它们是否来自同一分句。一个取自主句、另一个取自让步句时，要按原来的搭配重新判断。"
+    ],
+    "pitfall": "只读转折后半句会漏掉作者明确承认的事实。题干问具体效果时，哪怕另一项变化更显眼，也要检查它说的是耗时、成本还是质量。",
+    "example": {
+      "source": "Although the new packaging barely changed the time it took to pack an order, it sharply reduced the number of damaged parcels. How did it affect packing time?",
+      "contrast": "It sharply reduced the time needed to pack each order.",
+      "revision": "Packing an order took about as long as before.",
+      "why": "题干问 packing time，答案在 although 引出的分句里。barely changed 修饰打包耗时的变化，sharply reduced 后面接的是受损包裹的数量。"
+    },
+    "before": "从题干里找出要比较的指标。遇到转折，把两边各自描述的对象、变化和幅度连在一起读。",
+    "after": "把所选项里的变化幅度和对应指标一起读回原句。程度词实际修饰哪个动作，这个动作又影响了什么？"
+  },
+  "bili-laowai-evidence": {
+    "principle": "仔细阅读的证据有时分散在相邻几句里。结果句给出发生了什么，前文才说明代词指谁、哪些人被问到、哪些人实际回答。把这些信息代回结果句，再试着删去背景。删到对象、统计单位或范围开始含糊的地方，就知道哪句必须保留。",
+    "when": "适合细节题中结果清楚，却说不准属于哪个群体、按什么单位统计的情况。题干要概括全文观点时，局部证据只能支持其中一个事实。",
+    "checks": [
+      "若出现 the former 或 the latter，找出前文并列的两项并按原顺序代回。若前文列了多个对象，先确认这里究竟在对比哪一对。",
+      "若结果只涉及 respondents，核对他们回答的是整份问卷还是其中一题。有跳答或未答时，把判断限定在实际回答该题的人中。",
+      "若数值旁出现 per，把每次、每人或每件写进复述。选项改谈总量时，检查相应的次数、人数或件数是否也已给出。",
+      "若证据跨了几句，试着遮掉其中一句。仍能确定对象、单位和结果就可略去，代词失去所指或人群变宽就得补回。"
+    ],
+    "pitfall": "有资格回答、收到问题和给出回答可能对应不同的人群。若原文只写某人没有作答，就保留“未回答”，不能把他计入反对者。",
+    "example": {
+      "source": "The survey covered residents and visitors. Only the latter were asked about the last bus. Most of those who answered that question wanted it to leave later.",
+      "contrast": "Most visitors wanted the last bus to leave later.",
+      "revision": "Most visitors who answered the bus question wanted the last bus to leave later.",
+      "why": "the latter 要靠前一句才能还原成 visitors。末句的 most 只统计回答了末班车问题的访客。删掉 who answered the bus question，分母就从答题的访客变成了全体访客。"
+    },
+    "before": "把写出结果的那句话单独读一遍。若还说不清指的是谁或按什么单位统计，就往前找缺少的那一处。",
+    "after": "把所依据的代词换成具体名称，补全“谁当中的多少”或“每什么”。所选项的范围还和原句一致吗？"
+  },
+  "bili-tian-grammar": {
+    "principle": "长句里，离动词最近的名词未必是它的主语。一个从句可以修饰名词，也可以整体占住主句的主语位置。把疑似主语的一整块换成一个短名词，再读剩下的谓语和宾语，能看出哪些词在交代背景，哪些词承载了句子的主要意思。",
+    "when": "适合阅读中多个动词接连出现、主谓隔得很远或句首是一整段从句的长句。缩短句子只为辨认结构，回答细节题时仍要带回限定信息。",
+    "checks": [
+      "若 has been 和过去分词连用，把它们合看成一组谓语。若另有带时态的动词，查它属于从句，还是与前一动作共用主语。",
+      "若名词后夹着 who 或 that 引出的内容，暂时括起这部分。剩下的名词能和后面的谓语配合，才把括号里的内容当作修饰语来读。",
+      "若句首的 what 从句删掉后让谓语失去主语，试用 the finding 等符合语境的名词代替。代替后句子完整，就保留整个从句作主语。",
+      "若缩句后只剩 forced someone，追问迫使此人做什么。能回答这个问题的不定式要接回来，否则主句的关键信息还没说完。"
+    ],
+    "pitfall": "定语从句暂时拿掉后，主句读通了，名词所指的范围却可能变宽。题干若追问究竟是哪批人或哪件物品，把用于区分它们的修饰语补回去。",
+    "example": {
+      "source": "What the divers found beneath the pier forced the crew working above them to stop repairs.",
+      "contrast": "The divers forced the crew to stop repairs.",
+      "revision": "The divers’ discovery forced the crew to stop repairs.",
+      "why": "divers 是 found 的主语。把 What the divers found beneath the pier 换成 the discovery，才看得出迫使工人停工的是发现的东西。working above them 限定 crew，to stop repairs 补全 forced 的意思。"
+    },
+    "before": "找出带时态的动词组，看看各自的主语是什么。句首若是一整段从句，试用一个短名词替换它再读主句。",
+    "after": "把缩短后的主句读给自己听，核对主语有没有换人，动作有没有说完，再看被略去的成分各自限定谁。"
+  },
+  "bili-sander-evidence": {
+    "principle": "同一件事可能经历提议、试行、延续和取消，每次决定都可能有自己的原因。题干里的动词和时间限定能把问题缩到其中一次决定。沿着原文中表示促成决定的说法找理由，就能把当初的动机、当时的依据和后来出现的效果分开。",
+    "when": "适合仔细阅读里同一项目多次出现、几种理由看起来都合理的原因题。若题干问研究的最终结论，还需读到作者如何修正早先的观察。",
+    "checks": [
+      "若题干问为什么继续，找原文中表示保留、续期或转为常规的动作。只解释为什么启动的句子，先留作背景。",
+      "若题干限定 after the trial，核对选项中的理由促成了哪次决定。试行期间得到的信息可以影响后续决定，关键看原文怎样连接二者。",
+      "若句子只用了 after 或 later，暂时只能确定先后。找出促使当事人作决定的表达，才能把较早发生的事认作理由。",
+      "若原因句里出现 their 或 this，代回具体的人或前文的事情。检查做决定的人是受谁的意见、哪一项发现或哪种结果影响。"
+    ],
+    "pitfall": "实施后的好处可能促成下一次续期，却未必能解释最初的选择。把选项接在“当时决定这样做，是因为”后面，看这条信息在那个时点是否已知。",
+    "example": {
+      "source": "Road closures led a bakery to try bicycle deliveries. Fuel savings persuaded it to carry on after the roads reopened. Sales rose later. Why did the bakery keep using bikes?",
+      "contrast": "Because some roads were closed.",
+      "revision": "Because switching to bikes cut the bakery’s fuel costs.",
+      "why": "try 说的是最初尝试，carry on 才对应 keep using。persuaded 把节省燃料费和继续使用自行车连在一起。封路解释起因，销量增长发生在决定之后。"
+    },
+    "before": "保留题干里的动作和时间，把问题读成“为什么在那时作这个决定”。原文还有什么说法能表示同一个动作？",
+    "after": "把所选理由接到题干的动作上。哪处措辞说明它促成了这次决定？它会不会只解释了更早的一次选择？"
+  },
+  "bili-helen-pair": {
+    "principle": "一条匹配陈述中，具体的人和事物往往各有几种说法。两组词都能在某段找到，只能证明谈到了同一批对象。把动作补回去，读成谁把什么给了谁，才能看出换了主语的句子究竟保留了原意，还是调换了双方的角色。",
+    "when": "适合长篇匹配中陈述与段落用词不同，或两段都有同样的人物和物品的情况。跨句找对应时，须有清楚的指代或衔接能把两句连在一起。",
+    "checks": [
+      "若一个词只能把范围缩到 people 或 equipment，就把职业、用途等限定一起带上。原文中的替换说法也得保留这些特征。",
+      "若两处对应分在相邻句，试把后句的代词换成前句的名词。指向仍有歧义，就不能把两句中的人和事拼成一条证据。",
+      "若题干用 give，原文用 receive，把两句都说成“谁交给谁”。主语可以不同，交出者和接收者各自都应对得上。",
+      "若人和物都吻合，原文却用了 plan to 或否定词，核对动作是否真的发生。打算交付和已经交付要分别匹配。"
+    ],
+    "pitfall": "看到两个原词就定段，容易放过方向相反的句子。把两个候选段都改成由提供者作主语，即使用词变化很大，也能看出哪段保留了题干的关系。",
+    "example": {
+      "source": "哪段能支持这条陈述？Local residents supplied engineers with maps of flood-prone streets.",
+      "contrast": "The engineers gave people living nearby maps showing which streets were likely to flood.",
+      "revision": "The engineering team received maps from people living in the area. The maps showed which streets were at risk of flooding.",
+      "why": "people living in the area 对应居民，at risk of flooding 对应容易被水淹。received maps from 说明居民提供地图，工程师接收。另一段的 gave 把工程师放在了提供者的位置。"
+    },
+    "before": "挑出陈述里一个具体对象和一件相关事物，想想它们还能怎么说。找到候选段时，把双方的动作也读出来。",
+    "after": "用题干的主语重述所配段落。动作由谁发出，落到谁身上？表示计划、时间或否定的词有没有遗漏？"
+  },
+  "style-socratic": {
+    "principle": "一句话里最值得追问的，往往是自己添进去的那个词。保留材料给出的全部条件，设想一个能让结论落空的情形。如果原文和这个情形可以同时成立，就能找出推理暗中借用的前提，知道结论最多能说到哪里。",
+    "when": "听读时能复述原句却拿不准能否反推，或写译时不知语气是否过强，都适合追问。若连原句中的动作都没听清或读懂，先弄清原意。",
+    "checks": [
+      "若两种理解都说得通，哪一个词能排除其中一种？找不到这样的词，就把判断限于两者共有的意思。",
+      "如果理由里出现了原文没有的“只要”或“一定”，问有没有满足前提却得不到这个结果的可能。有这种可能，就撤回保证。",
+      "若题目只谈在校生，拿毕业生当反例就换了范围。把人物放回题目规定的人群，再看同样的例外能否出现。",
+      "若例子只说明一种做法可行，追问换个人是否仍有同样结果。无法保证时，写作中可把 everyone 换成有这种需要的具体人群。"
+    ],
+    "pitfall": "想出另一种可能，只能说明原结论缺少保证。要断言它与原文矛盾，还得指出原文哪句话明确排除了它。",
+    "example": {
+      "source": "Only applicants who submit a portfolio are invited for an interview.",
+      "contrast": "Everyone who submits a portfolio gets an interview.",
+      "revision": "Anyone invited for an interview must have submitted a portfolio.",
+      "why": "有人交了作品集却没获邀，会违反原句吗？不会。Only 限定了获邀者必须具备的条件，原句没有承诺每位提交者都能面试。"
+    },
+    "before": "你倾向的说法里，哪个词最需要证据？把它说得弱一点，题面还能帮你区分这两种说法吗？",
+    "after": "假设你的结论不成立，材料里的话还能全部成立吗？若能，找出结论多依赖了哪个条件。"
+  },
+  "style-guided": {
+    "principle": "看解析时容易把读懂一句解释当成自己能推出结论。把最难的一处展开成一句白话，让它既能接住前文，又能解释后文。已经能独立说明的部分可以略去，卡住的地方只留半句提示。遮住提示还能补出这层关系，才算真正掌握。",
+    "when": "听读时词都认识却跟丢了人物或因果，翻译时省略的主语接不上，写作时理由直接跳到结论，都可以补出中间那句话。只差一个词义时无需拆整段。",
+    "checks": [
+      "若能复述起因和结果，却解释不了两者的联系，试着补出“这让谁多了或少了什么选择”。若材料里找不到这样的变化，别凭先后顺序认定因果。",
+      "碰到 this 或“这”时，若换成最近的名词后动作说不通，试着代入前面发生的整件事，比较哪种读法能解释后果。",
+      "若听懂了两种提议却记不清谁赞成哪种，把“他同意了”补成某个人同意做某件事，再用这个人回应时提到的理由核对。",
+      "若看着示范会说、遮住就卡住，只留下连接两端的词，让自己补全缺口。能从原句解释两端的关系，就可以撤掉提示。"
+    ],
+    "pitfall": "白话解释也可能偷偷加进新事实。若解释中多出命令、动机或承诺，找一找原文是哪个动词表达了它。没有依据时，只保留能读出的变化。",
+    "example": {
+      "source": "The department stopped lending cameras to students. This forced them to rent equipment elsewhere.",
+      "contrast": "The department ordered students to rent equipment elsewhere.",
+      "revision": "Students had to rent equipment elsewhere because they could no longer borrow cameras from the department.",
+      "why": "把 This 展开成“系里停止外借相机这件事”，就能解释学生为什么得另找设备。them 指学生，forced 表明他们受情势所迫，文中没有系里下令的动作。"
+    },
+    "before": "哪两处信息单独都懂，放到一起却接不上？试着用一句白话补出中间的人物、动作或原因。",
+    "after": "不看解析，你能从材料独立讲到结论吗？若中间跳了一句，只补出那句的依据，再看后文能否接上。"
+  },
+  "style-exam": {
+    "principle": "限时核对时，把最像的两种说法放在一起，暂时略去相同的部分。真正能决定取舍的，常是某个动作归谁、一个时间管哪件事，或一句话要达到什么目的。让题目要求和对应表达直接对上，能把时间留给会改变答案的差别。",
+    "when": "适合听读两项难分、译文有两种表述可选，或交卷前快速核对作文任务。若主旨要靠几段合起来判断，单个关键词不足以定案。",
+    "checks": [
+      "两项都有题干里的名词时，比较各自的动词。若一个说申请、一个说领取，保留回答题干所问动作的那项。",
+      "若同一段里有原计划和新安排，看题目问原定还是最终。把时间放回对应的安排，别用最后听到的时间包办两种问法。",
+      "译文有两种写法时，若其中一种改变了否定、数量或许可范围，优先修正这处。两种都保留原意时，选搭配有把握的写法。",
+      "若题目要求提出建议，正文却只说了问题有多严重，补一句谁可以做什么。任务交代清楚后，近义词的替换可以省下。"
+    ],
+    "pitfall": "两项之间有差别，还得看材料有没有交代这处差别。只听见地点却漏听对应动作时，保留疑问，别把醒目的地名直接当答案。",
+    "example": {
+      "source": "Visitors must reserve a headset online and collect it at the front desk. How should visitors book a headset?",
+      "contrast": "At the front desk.",
+      "revision": "Online.",
+      "why": "题干的 book 对应 reserve，它和 online 连在一起。at the front desk 跟着 collect，回答的是去哪里取耳机。"
+    },
+    "before": "题目要你判断或表达的究竟是哪件事？比较最容易混淆的两种说法，只盯住会改变意思的那处差别。",
+    "after": "用一句话说清哪处依据决定了你的选择。把最接近的另一种说法放回去，它会改变题目要求的哪一点？"
+  },
+  "translation-core": {
+    "principle": "中文段落常围绕同一个话题展开，省掉主语的地方却可能换了人或物。把每件事压成一句完整的英文，看看谁在行动、谁承受动作、谁处于某种状态。让时间、范围和语气各自跟着对应的事实，就能发现词都译了、意思却挪了位置的地方。",
+    "when": "适合介绍场所变迁、服务安排或工艺流程的段落，尤其是连续几个分句都省了主语的情形。拆开的短句用来核对事实，成稿可以按英文习惯合并。",
+    "checks": [
+      "后一分句没写主语时，试用前句主语和宾语分别搭配新动词。若只有宾语能承担这个动作，就让它作下一句的主语。",
+      "若中文只说某物被修复或被发现，译文却点出了机构或个人，查上文能否确认执行者。没有出处时，让事物作主语，用被动语态。",
+      "若去掉时间、地点和修饰成分后，只剩名词和分词短语，检查主句有没有表示时态的谓语。需要表达被动时，别漏掉相应形式的 be。",
+      "把译文读回中文时，如果“可以”变成了经常发生的事，或“仅在周末”限制了另一个动作，把情态动词和范围词放回它们原来限定的事实。"
+    ],
+    "pitfall": "连续用 it 容易掩盖话题变化。有两个单数名词都说得通时，重写一次具体名词，比让读者猜它指谁更清楚。",
+    "example": {
+      "source": "村民把旧粮仓改成了阅览室。起初只在周末开放，如今村民每天都能来这里读书。",
+      "contrast": "The villagers turned the old granary into a reading room. At first they read there only on weekends, but now they read there every day.",
+      "revision": "The villagers turned the old granary into a reading room. At first it was open only on weekends. Now the villagers can read there every day.",
+      "why": "“开放”说的是阅览室的开放时间，主语应从村民换成阅览室。末句的 can 表示每天都有读书的机会，去掉它就把机会写成了村民的日常习惯。"
+    },
+    "before": "每个动作或状态都能找到主语吗？遇到省略，试把上句的人和物分别带进来，听哪一个能和新谓语搭配。",
+    "after": "只看译文复述每件事，再对照原文。省掉的主语接对了吗？时间、否定和“能”“才”各管哪个动作？"
+  },
+  "writing-argument": {
+    "principle": "论证最有用的一句，往往写的是采取措施后，当事人多了什么选择。把原先的困难和这个新选择放在一起，读者就能看出措施如何带来结果。例子要让这层联系看得见。设想撤掉措施，若例子里的结果依旧同样容易发生，理由还需写得更具体。",
+    "when": "适合要求表态并说明理由的议论文，尤其是观点写完只能接“很有帮助”时。通知、邀请函若只需交代安排，直接写清读者要做的事。",
+    "checks": [
+      "若把 because 后的内容换成“这很有用”也没少掉信息，理由仍在重复评价。写出谁原来遇到什么困难，措施改变了其中哪一环。",
+      "如果题目在比较两种做法，试把理由放到另一种做法下面。两边都一样适用时，补出你支持的做法在哪个环节更有利。",
+      "若例子只写某人参加了活动，却没有出现理由里声称的变化，补一个能观察到的动作，让读者看到这个人如何利用新条件。",
+      "如果例子里受益的只有某一类人，结尾却写 everyone，把结论收窄到有相同困难的人，用 could 说明可能的结果。"
+    ],
+    "pitfall": "给例子加上姓名和日期，仍可能只是在讲故事。删去这些细节后，读者若说不出哪件事支持了主张，就把篇幅留给做法产生作用的那一刻。",
+    "example": {
+      "source": "Should tutors give feedback on drafts of literature essays or wait until students have submitted their final versions?",
+      "contrast": "Students should get feedback on drafts because early feedback is very helpful.",
+      "revision": "Students should get feedback on drafts so they can act on it before submission. If a tutor flags an unsupported claim, the writer can add evidence from the text to that very essay.",
+      "why": "两种安排都能让学生知道哪里缺证据。只有在交稿前拿到反馈，学生才有机会把证据补进这篇文章。that very essay 点明了提前反馈的独特价值。"
+    },
+    "before": "你支持的做法能让谁多做一件原先做不到或很难做的事？把这件事写进理由，给例子留下能验证的细节。",
+    "after": "把段落里的措施暂时拿掉，例子中的变化还会一样容易发生吗？若会，看看哪一句能补出两者的联系。"
+  },
+  "bili-liu-paraphrase": {
+    "principle": "想不起一个词时，可以把它拆成读者能想象的动作和结果。服务名称常能换成谁替谁做什么，描述人的词常能换成这个人做某事时遇到的困难。换完以后，读者仍应能判断服务面向谁、能得到什么、是否需要付费，这比字面相似更能检验译得准不准。",
+    "when": "适合中译英时明白意思却想不起某个动词、形容词或服务名称。专名、明确的数字和期限要单独保留，含义本身没弄清时别凭场景猜。",
+    "checks": [
+      "若替换词只笼统地说“修改”，读者还可能想到改宽或改窄。原文点出结果时，可用 make 加宾语和形容词写明具体变化。",
+      "若换成简单说法后，原本不符合条件的人也能享受服务，把条件接到对应的人或物后面，或用 if 写清适用情形。",
+      "若“阅读有困难”译成 cannot read，程度就重了。用 have trouble reading 或 find it hard to read 保留能读但费力的意思。",
+      "若中文只说可以申请，英文却让人以为一定能拿到，把 can get 改成 can apply for 或 can ask for，按申请是否正式来选词。"
+    ],
+    "pitfall": "熟词也有搭配限制。把“免费”笼统写成 free trousers 会让人以为裤子免费。费用免在哪项服务上，就把 for free 放到那项动作后。",
+    "example": {
+      "source": "在本店购买的裤子可免费改短裤腿。",
+      "contrast": "We can fix your trousers for free.",
+      "revision": "If you bought your trousers here, we can make the legs shorter for free.",
+      "why": "fix 可以指补破洞，读者看不出裤腿会变短。make the legs shorter 用熟词交代了改动结果，bought your trousers here 也保留了享受服务的条件。"
+    },
+    "before": "遇到想不起的词，试着用会写的动词说清谁替谁做什么、做完有什么变化。原句里限制对象和程度的词别丢。",
+    "after": "把换过说法的部分译回中文。读者会不会以为更多人符合条件、动作有别的结果，或原本有难度的事完全做不了？"
+  },
+  "bili-laowai-translation": {
+    "principle": "礼仪场景里，一个人递，一个人接，两个动作挨得近却分属不同的人。把长句按完整动作断开，让每半句都能回答谁对谁做了什么。英文句首省略主语的动作短语通常沿用主句主语，换人时用完整从句写明身份，就能把双方的动作分清。",
+    "when": "适合递接物品、征询意愿、等待回应等多人轮流行动的中译英。分界看动作和人物，遇到“坐在门边的来宾”这类整体，保留修饰语和中心名词的联系。",
+    "checks": [
+      "句首用 after doing 或 before doing 时，试把主句主语放到这个动作前。若读出来换了人，改用 after 或 before 引出的完整从句，写明实际行动者。",
+      "若前半句有人递东西，后半句有人接东西，用同一件物品核对方向。若递出者又成了接收者，检查表示递交和接收的动词分别由谁作主语。",
+      "遇到“等对方回应后再做”，假设对方一直没回应。若译文仍允许直接行动，用 wait until 把等待的终点写出来。",
+      "若“问对方是否愿意”接在 ask 后面，检查是否还保留直接问句的倒装。可用 whether they would like to 接动作，同时保留征询的语气。"
+    ],
+    "pitfall": "人物和顺序都对了，礼貌程度也可能走样。把“通常会”写成 must 会把习惯变成硬性规定。合句后核对 usually 或 please 究竟修饰哪一方的动作。",
+    "example": {
+      "source": "客人递上名片时，主人通常会双手接过，再看上面的姓名。",
+      "contrast": "On offering a business card, the host usually takes it with both hands and reads the name on it.",
+      "revision": "When a guest offers a business card, the host usually takes it with both hands before reading the name on it.",
+      "why": "On offering 省去了递名片的人，读者会把主句的 the host 当成递出者。When a guest offers 明确由客人递出，接和读都由主人完成，末尾可以共用主语。"
+    },
+    "before": "把每个动作连到做这件事的人。两半句若换了人，想一想英文里哪一处必须把新主语写出来。",
+    "after": "只看译文，把省掉的人物补回去。递和接、问和答的顺序对得上吗？原文的请求或习惯有没有变成命令？"
+  },
+  "bili-shi-functions": {
+    "principle": "一句话能跨话题复用，靠的是它替读者回答了同一类问题。比如说明建议的好处，可以保留“某项安排能让某人做某事”的句型。换题时，受益者、原来的障碍和新获得的能力要一起变。只换开头的名词，旧题的理由就容易混进新段落。",
+    "when": "适合写建议、解释理由或举例时有想法却接不成英文，也适合检查背过的句型是否切题。若题目要通知读者在哪里报名，就给出报名信息，省去泛泛的好处。",
+    "checks": [
+      "若上一句已经提出建议，下一句却又出现相同的 should，看看读者还缺什么信息。需要说明效果时，可用 would allow someone to do something 写出受益者和行动。",
+      "若用 One reason is that 引出理由，检查 that 后有没有完整的主语和谓语。只剩一个名词短语时，补出谁受影响、发生了什么变化。",
+      "换题后若句中仍有时间、地点或人群来自旧题，逐个问新题是否给了这些条件。找不到依据，就按新情境重写对应部分。",
+      "若删掉 For example 后看不出例子在说明什么，让例中人物做出理由句提到的动作，并写清他遇到的具体障碍。"
+    ],
+    "pitfall": "句型相似不代表后面能接同一种形式。allow viewers to read 换成 let 时应写 let viewers read。拿不准时保留熟悉的搭配，把精力放在改准内容上。",
+    "example": {
+      "source": "A recording would allow absent students to catch up later. 换成给直播加实时字幕的建议，说明听不清的观众如何受益。",
+      "contrast": "Live captions would allow viewers to catch up after the broadcast.",
+      "revision": "Live captions would allow viewers who cannot hear the speaker clearly to read each point as it is made.",
+      "why": "两句都用 would allow 说明好处。after the broadcast 沿用了回放的用途，题目没说字幕会保存。who 从句点出听不清的人，as it is made 说明他们能当场跟上。"
+    },
+    "before": "前一句读完，读者最想知道的是理由、例子还是做法？选能回答这个问题的句型，把人和动作换成本题的。",
+    "after": "遮住句型中反复用的部分，剩下的词能让人认出这道题吗？核对人群、时间和作用，有没有沿用别的话题。"
+  },
+  "bili-fangyi-reorder": {
+    "principle": "长定语里的动词也很醒目，却常常只说明说的是哪件东西。把整段定语换成“这个”，剩下的变化就容易认出来。英文可以把较长的修饰语移到名词后面，让主句报告新消息。背景若在同步变化，就写出变化过程，若只是当时的情景，就写出状态。",
+    "when": "适合含“随着”“正……着”或多层“的”的汉译英，尤其是定语和主句各有一个动作时。原文明说先后、条件或原因时，需要另外把这种关系译清。",
+    "checks": [
+      "若删掉“由谁制作的”以后，英文主句也跟着失去谓语，说明制作动作占了主句的位置。让主句写这件东西后来发生了什么，把来历放在名词旁。",
+      "名词后接分词时，问这个名词是发出还是承受动作。“系在码头边的船”可写 a boat tied to the dock，若写 tying，就得解释船在系什么。",
+      "若背景和主要事件同步变化，试用 as 接有主语和谓语的分句。若只交代当时的状态，可用 with 加名词和状态词，如 with the engine off。",
+      "若两件事有明确先后，用 after 写出哪件在前。原文强调“只有做完才行”时，用 only after 保住这个条件。没有因果依据时，别自行加上 because。"
+    ],
+    "pitfall": "as 也能表示原因。若一句话读成“因为”也很顺，原文却只说同时发生，可以用 while 配合表示过程的动词，明确两个动作在时间上重叠。",
+    "example": {
+      "source": "随着风势减弱，系在码头边的小船摇晃得越来越轻。",
+      "contrast": "After the wind died down, the little boat tied to the dock began to rock more gently.",
+      "revision": "As the wind died down, the little boat tied to the dock rocked less and less.",
+      "why": "After 把摇晃减轻的起点放到了风势减弱之后。As 和 less and less 让两种变化同步展开。tied to the dock 只说明是哪条船，主句的谓语是 rocked。"
+    },
+    "before": "把长定语暂时换成“这个”，剩下的句子报告了什么变化？再看看背景也在变化，还是只交代当时的状态。",
+    "after": "读出英文主句的谓语，再把背景和定语放回去。修饰语挨着它说明的名词吗？同步变化有没有被译成先后或因果？"
+  },
+  "listening-turn": {
+    "principle": "同一项安排在对话里可能换了负责人，也可能只得到有条件的同意。分清谁提出、谁回应、回应针对哪个动作，才能判断承诺落在谁身上。简短的肯定答复常省掉整段动作，补全这段意思，比只记最后出现的人名更能看清立场变化。",
+    "when": "适合多人商量分工、改期或婉拒邀请的对话，尤其适合听懂了各个方案却总选错执行人的情况。若题目只问某人的最初意愿，后来的决定不能替代当时的想法。",
+    "checks": [
+      "若题干问起初的打算，把答案放回说话人改口前核对。若问最终分工，找不到本人接受或双方确认的依据，就把该项保留为提议。",
+      "听到 I’d love to 后还有时间冲突，分清愿望和能否出席。除非后文解决了冲突，不能凭这句客气话认定对方会来。",
+      "回答里有 if 或 as long as 时，查条件是否已经满足。条件仍悬着，转述里就要保留这个限制。",
+      "遇到 Sure 或 I will，把它补成带主语和动作的答复。若补出的动作接不上对方刚提出的请求，重查它究竟回应哪件事。"
+    ],
+    "pitfall": "结尾的 Thanks 也可能只是在感谢对方出主意。若其中一人说还得查日程，后面又没有确认，就让决定保持未定。",
+    "example": {
+      "source": "Shall I introduce the guests? / I’ve asked Liv to do that. Could you take questions instead? / Of course.",
+      "contrast": "The first speaker will introduce the guests.",
+      "revision": "The first speaker agrees to take questions.",
+      "why": "Shall I 引出的是提议。对方已请 Liv 介绍来宾，又用 instead 改请第一位说话人回答提问。Of course 接受的是后一个请求。"
+    },
+    "before": "留意题目问谁、问哪个时点。听到提议先给回应留个位置，别急着把动作记到提议人名下。",
+    "after": "把那句简短回应补成“谁答应做什么”。再对照你的判断，看看有没有换人、改口或尚未满足的条件。"
+  },
+  "speaking-focus": {
+    "principle": "听者会借停顿判断哪些词合起来表达一个意思，再从音高变化和音节长短听出哪条信息最值得注意。纠正误会时，双方已经知道的内容可以轻轻带过。把最明显的语音变化放在真正有分歧的词上，同一句话就能准确回应不同的问题。",
+    "when": "适合口头复述、回答追问或纠正细节时，词都说齐了，听者却抓不住重点的情况。只有文字时可以判断分组和强调意图，实际停顿与重音要靠录音核对。",
+    "checks": [
+      "若上一句只把地点听错，试着让地点词最突出。听起来像在纠正人物时，减轻已知人名，把音高变化移到地点词的重读音节上。",
+      "若停顿把冠词和名词、介词和紧随的短宾语拆开，听者得等下一口气才能拼出意思。把停顿移到整组短语之前或之后。",
+      "若每个实词都拖得一样长，回听时很难挑出新增的内容。缩短已知部分，让焦点词的重读音节稍长，音高变化更清楚。",
+      "若纠正的是某件事有没有发生，只把动作读响仍可能听不出区别。让否定成分清晰可辨，必要时把缩略形式展开。"
+    ],
+    "pitfall": "句尾往往容易读得最突出。若真正要纠正的词在句中，后面又全是双方已知的信息，保持尾部清晰、平稳，避免把重点带到最后一个名词上。",
+    "example": {
+      "source": "Did you send the sketches to the editor? / I sent the photos to the editor.",
+      "contrast": "I sent the / photos to the EDITOR.",
+      "revision": "I sent the PHOTOS to the editor.",
+      "why": "两人说的是同一位编辑，分歧在寄出的东西。把 the 和 photos 连在一起，让 photos 的首音节最突出，听者就能把它和 sketches 对上。"
+    },
+    "before": "想一想，听者最需要听清哪个新信息？把相关的词连成一组，让最能回答问题的那个词突出一些。",
+    "after": "回听时记下最突出的词，只有文字时看重音标记。这个词回应了原来的问题吗？停顿有没有拆开短语？"
+  },
+  "vocab-recall": {
+    "principle": "能认出一个词，未必能在表达时找回它身边的动词、介词和宾语。把情境当提示，把能直接放进句子的整组搭配当作回忆单位。隔一会儿再凭原意写回，就能看出哪一处靠的是眼前的字形，哪一处已经能随人称和时态灵活使用。",
+    "when": "适合看懂例句却在填空、翻译或造句时漏介词、颠倒对象的情况。若题目允许多种表达，要分别判断意思是否准确、是否独立想起目标搭配。",
+    "checks": [
+      "若只想起中心词，遮住原句后试着说出动作涉及谁、涉及什么。哪一端需要看提示才接得上，就把那一端留作回忆的空缺。",
+      "若同一个动词既能先接人也能先接物，看清哪一个紧跟动词。宾语次序变了，核对引出另一个对象的介词是否也需要换。",
+      "若原样背得出，换成本句的主语或时间就不通，保留搭配中固定的部分，只改需要变化的动词形式。",
+      "若看过答案能马上复述，隔一会儿却只能想起中文，把这次记作借助提示完成。下次只留本句的情境，检查能否整组写回。"
+    ],
+    "pitfall": "意思和语气都合适的近义表达可以算有效表达。若这次练的是指定搭配，用近义词绕开它时，可把“意思说对了”和“能独立想起这组词”分开记。",
+    "example": {
+      "source": "上次排练时，剧团给我们提供了戏服。用 provide 表达这件事。",
+      "contrast": "The theatre company provided us for costumes at the last rehearsal.",
+      "revision": "The theatre company provided us with costumes at the last rehearsal. 也可写 The theatre company provided costumes for us at the last rehearsal.",
+      "why": "us 是接受者，costumes 是物品。人紧跟 provided 时用 with 引出物品，物品在前时可用 for 引出接受者。两句都用 provided 呼应上次排练的时间。"
+    },
+    "before": "先想这句话里谁对谁做了什么。试着让目标词带着相邻的词和必要的介词一起出现。",
+    "after": "隔一会儿遮住英文，只凭这句的意思写回整组搭配。核对对象顺序、介词和时态，哪一处还要提示？"
+  },
+  "bili-kaoya-context": {
+    "principle": "熟词一出现，最先想到的中文意思很容易牵着后半句走。把词放回它所连接的人、物和动作里，同一个动词能接受什么对象、后面接了什么介词，都会缩小解释范围。后文交代的结果还能检验这个解释能否说通整件事。",
+    "when": "适合词音已经听清，译出来的情景却不合常理，或同一个词在短对话中反复出现的情况。若词形本身还拿不准，保留几种可能，不能凭故事顺畅就断定听到了哪个词。",
+    "checks": [
+      "若最熟的词义让主语做不出这个动作，或让宾语成了不合适的对象，把主语、动词、宾语合起来另换一种说法，看看谁对谁做了什么。",
+      "若动词后还有介词或小品词，把它和后面的对象一起解释。例如 look into a complaint 可以换成 investigate a complaint，直译成朝里面看就解释不了投诉这件事。",
+      "若同一词出现两次，比较它各自带的对象。对象从具体物品换成活动或人群时，分别试译，两处不必共用一个中文词。",
+      "若两种解释在本句都通，用下一句的实际动作检验。需要额外假定一个没出现的人或事件才能成立的解释，依据更弱。"
+    ],
+    "pitfall": "话题本身也会误导。谈绘画时听到 draw 很容易一路理解成画画，只有把每次出现时的对象和后果都对上，才能排除贴合话题却不合情境的词义。",
+    "example": {
+      "source": "While Ada was drawing the lighthouse, she drew quite a crowd. People kept stopping to watch her work.",
+      "contrast": "Ada added a crowd to her picture of the lighthouse.",
+      "revision": "Ada attracted a crowd while she was sketching the lighthouse.",
+      "why": "灯塔是画的对象。后一句里人们停下来看她作画，说明人群聚在她身边，drew quite a crowd 在这里表示吸引了不少围观者。"
+    },
+    "before": "熟词先别急着定中文意思。听清谁在做、后面接什么，再留意下一句出现了怎样的结果。",
+    "after": "把你理解的词义换成一句白话，连上前后两句读一遍。动作对象和后来的结果都说得通吗？"
+  },
+  "bili-kaoya-synonyms": {
+    "principle": "听力选项常把原话里的动词换成名词，把主动句换成被动句，或用一句短话概括几处信息。判断改写能否成立，要看两种说法让谁做了什么、允许到什么程度。只要其中一句多出一项限制，词义再接近也可能描述了另一件事。",
+    "when": "适合听懂原话却认不出选项改写，或总被复现原词的选项吸引的听读题。题目若要求推断，需分清原话直接支持的部分和根据情境推出来的部分。",
+    "checks": [
+      "若选项换了近义动词，把原来的宾语带进去比较。reduce noise 允许仍有噪声，eliminate noise 却要求噪声消失，程度不同就不能互换。",
+      "若动作变成名词，或句子改成被动，把它还原成“谁对谁做了什么”。若做事的人和承受动作的人对调了，就放弃这组对应。",
+      "若一整句被压成一个词，找出它包含的每层意思。比如 optional 既允许做也允许不做，只听到允许做，还不足以证明可以不做。",
+      "若选项改用比较句，让两句话都和同一个对象、同一时段相比。比预计便宜，不能直接改写成比去年便宜。"
+    ],
+    "pitfall": "否定覆盖的范围很容易在改写时变大。not all seats were taken 只说明还有空座，no seats were taken 却说所有座位都空着。遇到这类选项，检查原话能保证空到什么程度。",
+    "example": {
+      "source": "Applicants no longer have to send a printed copy, but they may still send one if they wish.",
+      "contrast": "Printed copies are no longer accepted.",
+      "revision": "Submitting a hard copy is now optional.",
+      "why": "no longer have to 取消了提交义务，may still 保留了提交许可。optional 同时保住这两层意思，no longer accepted 却额外加上了拒收的规定。"
+    },
+    "before": "听到和选项相似的词时，把它连同人物、动作和限制一起记住。留意选项有没有换一种句式讲同一件事。",
+    "after": "把所选句改回原话的句式。谁做什么、能不能做、做到什么程度，哪一处需要额外的证据？"
+  },
+  "bili-ruisi-shadow": {
+    "principle": "听抄能留下当时辨出的词，跟读能检验一句话能否连贯说完，笔记则要保住答题所需的关系。把同一处信息在三种表达里对照，能分清是耳朵没捕捉到、开口跟不上，还是落笔时只记下了名词，把谁给谁、什么导致什么丢掉了。",
+    "when": "适合听时似乎都懂，录音一停就把对象、数量或因果记反的长对话和短文。只有文字材料时可以检查笔记是否忠实，无法据此认定某个音没听到。",
+    "checks": [
+      "若听抄稿在关键动词处就有空缺，笔记也只剩名词，回到带主语和宾语的短句核实动作，别靠名词顺序猜方向。",
+      "若能准确听写，跟读时却总在长修饰语后漏掉谓语，按意思缩短跟读片段。接回整句时仍能说出谁做了什么，才算保住了主干。",
+      "若听抄和跟读都保留了关系，笔记却能读成相反的两种意思，补一个“借出”“收到”或“由于”之类的词，直到方向可以确定。",
+      "若笔记里有数量却说不出在数什么，把单位和所属对象贴在数字旁。碰到其中一部分，还要写明它属于哪一批。"
+    ],
+    "pitfall": "把每个听到的词都写下来，容易错过后面的补充或修正。若前半句写得很全，后半句却整段空白，可先缩短重复的人名和物名，给动作及其关系留位置。",
+    "example": {
+      "source": "For the show, we lent the drama club our lights and borrowed their microphones.",
+      "contrast": "笔记只记了 lights / microphones / drama club，复述成 We borrowed the lights and lent the microphones.",
+      "revision": "笔记可写成 lights to club / mics from club。We lent the lights to the drama club and borrowed the microphones from them.",
+      "why": "lent 后接的是借到灯具的剧社，borrowed 的主语仍是 we。our 和 their 也分别指明物品归谁，笔记里的 to 和 from 保住了两次借用的方向。"
+    },
+    "before": "听到人名和物品时，给它们留一个表示关系的词。试想只看笔记，能不能还原谁对谁做了什么。",
+    "after": "只看笔记复述一句，再和原话比。若关系变了，检查听抄时就漏了关键信息，还是缩写时丢了方向。"
+  },
+  "bili-bage-affixes": {
+    "principle": "同根词共享一部分意思，句中能承担的任务却可能不同。后缀能提示词性，周围的句法能检验这个提示。两个形式都能填进句子时，前缀往往决定动作是做错了、没做过，还是又做了一次。把整词换成一句白话，还能发现机械拆词造成的误解。",
+    "when": "适合同根词辨析、选词填空和写作中的词形检查。遇到看起来能拆、拆完却解释不了上下文的词，以整词在句中的常见意义为准。",
+    "checks": [
+      "若空格要给动作或性质命名，可试填同根名词。如 the ___ of the plan 中，approval 能和 of the plan 组成名词短语，动词 approve 不能直接放进去。",
+      "若只凭词尾判断词性，用它所修饰的对象复核。friendly 虽以 -ly 结尾，在 friendly neighbours 中却直接描述人，应该按形容词理解。",
+      "若词性相同，把前缀暗示的事实分别说出来。misprint 表示印错，reprint 表示重印。只知道初稿印错了，还没有重印的证据，就不能把两者互换。",
+      "若拆词得到的意思与上下文冲突，试用整词的常见义替换。invaluable advice 说的是极有价值的建议，套用否定前缀解释成无价值会把评价反过来。"
+    ],
+    "pitfall": "一个前缀未必只有一种作用。unhappy 表示不快乐，untie 则表示解开。若句子描述把原来的动作撤销，试着用“解除”复述，别一概翻成“不”。",
+    "example": {
+      "source": "The label on a jar of salt said Sugar. The jar was ___.",
+      "contrast": "The jar was unlabeled.",
+      "revision": "The jar was mislabeled.",
+      "why": "两个词都能放在 was 后描述罐子的状态。the label 说明标签存在，salt 和 Sugar 对不上才是问题。mis- 表示标错，unlabeled 则表示没有标签。"
+    },
+    "before": "先试出空位需要哪类词。若有几个同根词都能填进去，看看上下文给了什么线索来区分它们。",
+    "after": "把所选词换成一句简单的解释。词尾适合这个位置吗？前缀表达的方向和句中发生的事相符吗？"
+  },
+  "bili-roy-predict": {
+    "principle": "一组选项里反复出现的内容能提示话题，真正帮你分辨选项的是变化的那一部分。把差异改写成待确认的问题，听时就知道哪些信息值得保留。同一个地点或方式可能服务于不同动作，只有把它和对应的人、事放在一起，才不会拼出原文没有的安排。",
+    "when": "适合能提前看到选项的通知、服务咨询和安排类听力，尤其适合听到好几个时间、地点或方式就混在一起的情况。若选项都在概括观点，要听主张和理由，单记细节不够。",
+    "checks": [
+      "若选项只在方式上不同，把预判写成“怎样办理”。在听到具体动作前，保留每种可能，别凭生活经验选最常见的一种。",
+      "若选项同时变了人物和地点，检查两项能否在同一件事里成立。人物来自前一句、地点属于另一群人时，把它们拆回各自的安排。",
+      "若同一个人办理几件事，每个时间或方式旁都要能补上对应动词。补出的是预约，题目却问取消，就改查取消那句话。",
+      "若最后听到的问题和预判不同，以实际问法重新筛选。没记到的信息保持空缺，不能拿预测的内容当证据。"
+    ],
+    "pitfall": "选项里几个词在录音里都出现过，仍可能彼此配错。尤其遇到同一服务对不同人有不同规定时，先说清谁在办什么，再保留与这件事相连的细节。",
+    "example": {
+      "source": "预读选项 online / by phone / in person。Members book courts online but cancel by phone. Guests must visit the desk to book or cancel. How do members cancel a booking?",
+      "contrast": "They cancel online.",
+      "revision": "Members cancel by phone.",
+      "why": "online、by phone 和 in person 都在说办理方式。online 只跟会员订场相连，到柜台办理适用于访客。题目同时限定会员和取消，只有 by phone 对得上。"
+    },
+    "before": "扫一眼选项，哪些地方在变？把差别想成一个待回答的问题，听时给每个细节配上人物和动作。",
+    "after": "按实际听到的问题，把所选细节放回对应的人物和动作旁。这几项能在原话里合成同一件事吗？"
+  },
+  "bili-gavin-link": {
+    "principle": "连续说话时，一个词的末辅音可以直接过渡到下个词的起始元音，听者未必听到书写里的空格。轻读的冠词、介词常缩短到一个很轻的音节，仍然连接着句中的成分。分清哪些音相接、哪些音变轻，才能读得连贯又不把小词吞掉。",
+    "when": "适合单词分开能读，整句却处处停顿，或听快一点就找不到冠词和介词的情况。连读以自然意群为限，明确的停顿和有意强调的小词可以保留。",
+    "checks": [
+      "若相邻字母看着像辅音接元音，先听实际发音。write it 中 write 收在 /t/，能接 it 的元音，词尾不发音的 e 不影响连接。",
+      "若连接处多出一个音节，检查是否给前词的末辅音垫了元音。把末辅音直接接到下个词已有的元音上，别再添一拍。",
+      "若轻读后整句少了必要的冠词或介词，把小词放回前后两个实词之间，保留它的短元音，回听能否还原原来的短语。",
+      "若问题在区分和某人一起做、替某人做，with 和 for 本身就承担了对比。读清相应的介词，让听者听出两人之间的关系。"
+    ],
+    "pitfall": "读得快不代表连得自然。若逗号两边在表达不同意思，强行跨过去反而让人听错分组。可保留意义需要的停顿，只把同一组里面的词接起来。",
+    "example": {
+      "source": "普通点餐，没有特意强调份数。Can I have a bowl of soup?",
+      "contrast": "Can I have / A bowl / OF soup?",
+      "revision": "Can I have‿a bowl‿of soup? 普通请求里，a 可轻读为 /ə/，of 可轻读为 /əv/。",
+      "why": "have 末尾的 /v/ 和 bowl 末尾的 /l/ 都可以直接接后面的轻元音。把两处接起来，a 和 of 各有一个短音节，整组也能一口气说完。"
+    },
+    "before": "在同一个意群里找一处末辅音接元音的地方。试着不断气读过去，让夹在中间的小词短而清楚。",
+    "after": "回听整句，连接处有没有多出一拍或漏掉小词？只有文字时，指出相接的两个音，检查停顿是否合理。"
+  },
+  "bili-yixiao-repeat": {
+    "principle": "精听最有价值的地方，是查清一小段声音怎样改变了整句意思。大意提供语境，听写留下最初的判断，对稿能把疑点缩到具体词界。局部反复听熟后，遮住文字回到原速，仍能分辨两种说法的差别，才有证据说明这处声音听清了。",
+    "when": "适合两边的实词都听到了，中间却总少一个短词或词尾的句子。若看到完整原文仍解释不了意思，应先弄清词义或语法。只有文字时可以比较含义，不能推断录音里的实际读法。",
+    "checks": [
+      "若听写稿和原文只差一个词，把有它和没它的两句分别说成中文。若时间、数量或语气随之改变，这处差异就值得单独复听。",
+      "若只截漏词听不出边界，把左右各一个听清的词带进来。能指出差异落在哪两个声音之间，比凭句意补全更能说明听到了什么。",
+      "若慢速能辨出，恢复原速后又消失，保留相邻词一起模仿。离开字幕仍能在原速整句中辨认该处，再结束局部回放。",
+      "若上下文让一种解释很合理，实际声音却仍拿不准，分别记下推断和听到的部分，别把猜对大意算作辨清了词音。"
+    ],
+    "pitfall": "对着原文听久了，容易在脑中补出纸面上的词。移开文字后若只能背出整句，却说不清漏词和左右哪两个词相接，就把回放缩回那个词界。",
+    "example": {
+      "source": "We have a little time before boarding. Shall we grab a coffee?",
+      "contrast": "We have little time before boarding. 说话人强调登机前所剩时间很少。",
+      "revision": "We have a little time before boarding. 说话人觉得登机前还有一点时间。",
+      "why": "have 和 little 之间多一个 a，重心就从“所剩无几”转到“还有一些”。提议喝咖啡与后者相合，但这条语境线索不能替代对 a 的辨听。"
+    },
+    "before": "抓住两个听得清的词，中间拿不准的地方先留空。留意一个很短的音会不会改变整句的意思。",
+    "after": "遮住文字按原速听这句，能指出疑点两边的词吗？去掉或补回那个音，整句的意思会怎样变？"
+  },
+  "bili-liu-words": {
+    "principle": "一组五个词按固定顺序读熟后，前一个词可能成了下一个词的提示。打乱词序能暴露这种依赖。见英语能认义、见情境能独立拼写、放进新句能选对用法，是三种不同的掌握程度。留意每个词在哪一处卡住，复习时就能只补薄弱的部分。",
+    "when": "适合按课次复习一小组词，顺着词表很熟，遮住英文或换个句子就想不起来的情况。若本题只考认义，答对可以证明理解了当前用法，拼写能力还要单独核对。",
+    "checks": [
+      "若某词只有接在熟悉的前一个词后面才能想起，打乱组内顺序，让它单独出现。脱离相邻词仍能说清本句含义，才算独立认出。",
+      "若能看懂英文却凭中文写不全，区分是选错了词，还是只错了几个字母。前者保留能辨义的语境，后者只标出不稳定的字母组合。",
+      "若看到首字母或答案才补全，给这个词保留提示记录。稍后撤去同一提示还能完整拼出，再把它移出待拼写的一组。",
+      "若拼写正确，换个句子却仍套用旧义，把本句里的搭配译一遍。change jobs 说的是换工作，keep the change 说的是留下找零，能根据搭配选义才算用对。"
+    ],
+    "pitfall": "把整组重抄一遍，容易让已经熟悉的词占去大部分时间。若只剩一个词需要看提示，复习时保留这个词和容易混的部分，其余词不必陪着重复抄写。",
+    "example": {
+      "source": "本组购物词有 price、discount、receipt、change、refund。遮住词表，凭“收据”补全 Keep your ___ in case you need to return the shirt.",
+      "contrast": "Keep your reciept in case you need to return the shirt.",
+      "revision": "Keep your receipt in case you need to return the shirt.",
+      "why": "退货时要留的是购物凭证，选词方向对了。receipt 中 c 后面依次是 e 和 i，误写成 ie 说明要复查的是字母顺序，不能把整组都判成词义不熟。"
+    },
+    "before": "先不借助词表顺序或首字母，凭当前语境想出这个词。留意自己是能独立写出，还是看到才认识。",
+    "after": "遮住答案，凭这句的意思再拼一次。分别核对选词、字母顺序和句中用法，把需要提示的那部分留下。"
+  }
+}

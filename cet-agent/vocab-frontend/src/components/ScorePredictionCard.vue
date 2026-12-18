@@ -27,7 +27,7 @@ function accuracy({ correct, total }: ScorePredictionDto['reading']) {
     </header>
 
     <p v-if="loading" class="prediction-status" role="status">正在汇总近期练习…</p>
-    <p v-else-if="failed" class="prediction-status" role="status">考试报告暂时无法加载，请点击页面上方的刷新按钮。</p>
+    <p v-else-if="failed" class="prediction-status" role="status">考试报告未加载，请刷新重试。</p>
     <template v-else-if="prediction">
       <div class="prediction-main">
         <div v-if="prediction.score" class="prediction-result">
@@ -40,7 +40,7 @@ function accuracy({ correct, total }: ScorePredictionDto['reading']) {
         <div v-else class="prediction-result prediction-insufficient">
           <strong>分项观察</strong>
           <p>缺少可验证的总分换算依据，暂不预测笔试总分。</p>
-          <RouterLink v-if="readingNeeded" class="art-link" to="/reading">补充阅读样本 →</RouterLink>
+          <RouterLink v-if="readingNeeded" class="art-link" to="/reading">补充阅读样本</RouterLink>
         </div>
 
         <dl class="prediction-evidence">
@@ -71,11 +71,7 @@ function accuracy({ correct, total }: ScorePredictionDto['reading']) {
         </dl>
       </div>
 
-      <details class="prediction-method">
-        <summary>怎样理解这些分项</summary>
-        <p>统计当前级别近 {{ prediction.days }} 天的练习。已学单词包含本浏览器查看过的词和词汇答题记录。单词接触量不能用于判断独立回忆表现。</p>
-        <p>阅读、听力和作文按各自的评分方式呈现。翻译缺少独立评分，未覆盖部分不能当作零分。<a class="art-link" href="https://cet.neea.edu.cn/html1/folder/19081/5124-1.htm" target="_blank" rel="noopener noreferrer">官方分数说明</a></p>
-      </details>
+      <a class="art-link" href="https://cet.neea.edu.cn/html1/folder/19081/5124-1.htm" target="_blank" rel="noopener noreferrer">官方分数说明</a>
     </template>
   </section>
 </template>
@@ -136,7 +132,7 @@ function accuracy({ correct, total }: ScorePredictionDto['reading']) {
   line-height: 1.16;
   font-variant-numeric: tabular-nums;
 }
-.prediction-insufficient p, .prediction-insufficient a {
+.prediction-insufficient p {
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
@@ -170,7 +166,8 @@ function accuracy({ correct, total }: ScorePredictionDto['reading']) {
 }
 .prediction-method summary { width: fit-content; cursor: pointer; }
 .prediction-method p { margin: 6px 0 0; }
-.prediction a { color: var(--cet-brand); text-underline-offset: 2px; }
+.prediction-insufficient a { align-self: flex-start; margin-top: 6px; }
+.prediction > a { margin-top: 14px; }
 
 @media (max-width: 760px) {
   .prediction-main { grid-template-columns: 1fr; gap: 12px; }

@@ -18,6 +18,7 @@ from backend.agent.text_client import text_client
 from backend.api.pronunciation import owner
 from backend.api.translation_news import Article, candidates
 from backend.config import settings
+from backend.rag import retrieve
 from backend.db.session import get_session
 from backend.progress.trail import digest
 from backend.progress.translation import attach_grade
@@ -210,7 +211,8 @@ async def generate(req: Topic) -> Lesson:
             return "每个热词的中文必须逐字出现在段落中。"
         return None
 
-    return await _generate(prompt, req.model_dump(), Lesson, check, 3600)
+    references = await retrieve(req.level, "translation", req.topic)
+    return await _generate(prompt + references.prompt(), req.model_dump(), Lesson, check, 3600)
 
 
 class ReviewResult(Feedback):

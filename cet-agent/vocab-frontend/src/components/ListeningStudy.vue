@@ -144,24 +144,21 @@ async function review(remembered: boolean) {
       <button @click="queueOpen = !queueOpen">生词库复习（{{ words.length }}）</button>
       <button @click="emit('stop')">停止朗读</button>
     </div>
-    <p v-if="!enabled">点击“显示原文与题干”后，可在原文中点句播放、收藏生词。</p>
-    <article v-else class="transcript">
+    <article v-if="enabled" class="transcript">
       <div class="subtitle-heading"><h3>原文与字幕</h3><div class="subtitle-controls" role="group" aria-label="字幕语言"><button :aria-pressed="subtitleMode === 'en'" @click="subtitleMode = 'en'">英文</button><button :aria-pressed="subtitleMode === 'bilingual'" @click="showBilingual">中英对照</button></div><button :aria-pressed="!!following" @click="following ? emit('stop') : emit('follow', selectedOffset ?? undefined)">{{ following ? '停止跟听' : '逐句跟听' }}</button></div>
       <p v-if="following || playback" class="subtitle-playing" role="status">{{ playbackKind === 'speech' ? '句级合成朗读' : '句级录音' }}<span v-if="playback"> · 正在播放高亮句</span></p>
       <p v-if="subtitleMode === 'bilingual' && translating" role="status">正在生成中文译文…</p>
       <p v-if="subtitleMode === 'bilingual' && translationError" class="subtitle-error" role="alert">{{ translationError }} <button @click="showBilingual">重试译文</button></p>
-      <p class="reading-hint">点击文中句子播放对应音频，下方可收藏句中的生词。</p>
       <div ref="transcriptBody" class="transcript-body" :class="{ bilingual: subtitleMode === 'bilingual' }"><template v-for="(part, i) in transcriptParts" :key="i"><span v-if="part.kind === 'sentence'" class="subtitle-row"><span class="transcript-sentence" :data-start="part.start" :data-playing="isPlaying(part)" :class="{ selected: selectedOffset === part.start, evidence: isEvidence(part), playing: isPlaying(part) }" :aria-current="isPlaying(part) ? 'true' : undefined" role="button" tabindex="0" lang="en" title="点击播放本句" @click="selectSentence(part.text, part.start)" @keydown.enter.prevent="selectSentence(part.text, part.start)" @keydown.space.prevent="selectSentence(part.text, part.start)">{{ part.text }}</span><span v-if="subtitleMode === 'bilingual' && translationByOffset.get(part.start)" class="subtitle-translation" lang="zh-CN" :class="{ playing: isPlaying(part) }">{{ translationByOffset.get(part.start) }}</span></span><span v-else-if="part.kind === 'speaker'" class="speaker">{{ part.text }}</span><template v-else>{{ part.text }}</template></template></div>
     </article>
     <div v-if="enabled && sentence" class="card">
-      <p>点击原句中的单词收藏：</p>
       <span v-for="(token, i) in tokens" :key="i">
         <button v-if="/^[A-Za-z]/.test(token)" class="token" @click="word = token.toLowerCase(); meaning = ''; message = ''">{{ token }}</button>
         <span v-else>{{ token }}</span>
       </span>
       <div v-if="word" class="actions">
         <strong>{{ word }}</strong>
-        <input v-model="meaning" maxlength="400" placeholder="优先使用词库释义；未收录时在此补充" aria-label="生词释义">
+        <input v-model="meaning" maxlength="400" placeholder="补充释义（可选）" aria-label="生词释义">
         <button :disabled="busy" @click="save">{{ busy ? '处理中…' : '加入复习' }}</button>
       </div>
     </div>
@@ -192,7 +189,6 @@ button:disabled { opacity: .5; cursor: wait; }
 input:not([type]) { flex: 1; min-width: 180px; padding: 8px; background: transparent; border: 1px solid var(--cet-border, #ddd); }
 
 .transcript h3 { margin: 14px 0 8px; }
-.reading-hint { font-size: 13px; opacity: .7; }
 .transcript-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 2; font-size: 16px; margin: 14px 0; }
 .transcript-sentence { cursor: pointer; border-radius: 3px; transition: background-color .15s; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .transcript-sentence:hover, .transcript-sentence.selected { background: color-mix(in srgb, var(--cet-brand, #4c80d9) 16%, transparent); }

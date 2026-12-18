@@ -4,9 +4,11 @@ import { routerKey } from 'vue-router'
 import { loadExamReview, assessTranslation, type ExamReviewData, type ReviewQuestion,
   type TimedExam, type TranslationFeedback } from '@/api/timedExam'
 import { sendSubmission } from '@/composables/examTransfer'
+import ExamHighlighter from '@/components/ExamHighlighter.vue'
 
 const { exam } = defineProps<{ exam: TimedExam }>()
 const router = inject(routerKey, null)
+const reviewSurface = ref<HTMLElement | null>(null)
 const data = ref<ExamReviewData>()
 const error = ref('')
 const tabs = { listening: '听力', reading: '阅读', writing: '作文', translation: '翻译' }
@@ -18,6 +20,10 @@ const marking = ref(false)
 const message = ref('')
 const feedback = ref<TranslationFeedback>()
 const feedbackKey = 'cet-exam:translation:' + exam.id
+function passageKey(no: number, index: number) {
+  const section = no < 36 ? 'banked_cloze' : no < 46 ? 'paragraph_matching' : 'careful_reading'
+  return `passage-${section}-${index}`
+}
 function status(q: ReviewQuestion) {
   return !q.chosen ? 'blank' : q.chosen.toUpperCase() === q.answer.toUpperCase() ? 'right' : 'wrong'
 }
@@ -34,6 +40,12 @@ const submission = computed(() => tab.value === 'translation' || tab.value === '
 function time(ms: number) {
   const sec = Math.round(ms / 1000)
   return Math.floor(sec / 60) + '′' + String(sec % 60).padStart(2, '0') + '″'
+}
+function nextQuestion() {
+  const item = current.value
+  if (!item || visible.value.length < 2) return
+  const next = visible.value[(visible.value.indexOf(item) + 1) % visible.value.length]
+  if (next) number.value = next.q.no
 }
 function change(key: keyof typeof tabs) {
   tab.value = key
@@ -77,8 +89,11 @@ async function grade() {
 </script>
 
 <template>
-  <section class="recap" aria-label="考后复盘">
-    <header><h3>考后复盘</h3><small>EXAM REVIEW</small></header>
+  <section ref="reviewSurface" class="recap" aria-label="考后复盘">
+    <header>
+      <h3>考后复盘</h3>
+      <ExamHighlighter v-if="data" :exam="exam" :surface="reviewSurface" />
+    </header>
     <p v-if="error" role="alert">{{ error }} <button @click="load">重试</button></p>
     <p v-else-if="!data" role="status">正在读取答卷…</p>
     <template v-else>
@@ -87,12 +102,11 @@ async function grade() {
       </nav>
       <div v-if="submission" class="compare">
         <section>
-          <h4>题目</h4><p>{{ submission.prompt }}</p>
+          <h4>题目</h4><p :data-ink="tab">{{ submission.prompt }}</p>
           <h4>我的作答 <small v-if="submission.spent_ms != null">计时 {{ time(submission.spent_ms) }}</small></h4>
           <p class="submitted">{{ submission.answer || '未作答' }}</p>
           <div v-if="tab === 'writing'">
             <button :disabled="!submission.answer.trim()" @click="practice('writing')">带入作文实战评审</button>
-            <p class="hint">将题目和原稿带到作文页，确认后再开始多智能体评审。</p>
           </div>
           <div v-else>
             <nav>
@@ -115,14 +129,13 @@ async function grade() {
         <section>
           <h4>{{ tab === 'writing' ? '参考范文与讲解' : '参考译文与分句讲解' }}</h4>
           <p v-if="!submission.analysis.length" class="hint">该试卷未附参考讲解。</p>
-          <p v-for="(line, i) in submission.analysis" :key="i" :class="{ marker: /^第[0-9]+句讲解|^参考范文/.test(line) }">{{ line }}</p>
+          <p v-for="(line, i) in submission.analysis" :key="i" :data-ink="tab + '-analysis-' + i" :class="{ marker: /^第[0-9]+句讲解|^参考范文/.test(line) }">{{ line }}</p>
         </section>
       </div>
       <template v-else>
         <div v-if="tab === 'reading' && data.translation.spent_ms != null" class="timing">
           <span v-for="g in groups" :key="g.label">{{ g.label }} {{ time(g.questions.reduce((sum, item) => sum + (item.spent_ms || 0), 0)) }}</span>
           <span>翻译 {{ time(data.translation.spent_ms) }}</span>
-          <small>按选中题目的停留时间统计，含离开页面的时间。</small>
         </div>
         <nav class="filter" aria-label="筛选题目">
           <button v-for="(name,key) in filters" :key="key" :aria-pressed="filter === key" @click="filter = key; number = 0">{{ name }} {{ matching(key).length }}</button>
@@ -140,23 +153,29 @@ async function grade() {
           <article>
             <h4>第 {{ q.no }} 题　{{ part.label }} <small v-if="q.spent_ms != null">计时 {{ time(q.spent_ms) }}</small></h4>
             <template v-if="part.audio_url">
-              <small>回听原声 · 从本题所属分段开头播放</small>
               <audio :key="part.audio_url + '#' + part.offset" controls preload="metadata" :src="part.audio_url + '#t=' + (part.offset || 0)" />
             </template>
-            <details v-if="part.transcript"><summary>查看听力原文</summary><p>{{ part.transcript }}</p></details>
-            <p v-if="q.stem">{{ q.stem }}</p>
+            <details v-if="part.transcript"><summary>查看听力原文</summary><p :data-ink="'transcript-' + part.questions[0]?.no">{{ part.transcript }}</p></details>
+            <p v-if="q.stem" :data-ink="'stem-' + q.no">{{ q.stem }}</p>
             <details v-if="part.content" :key="q.no">
               <summary>查看阅读原文</summary>
               <template v-for="(passage,i) in part.content.passages" :key="i">
-                <p v-if="part.label !== '仔细阅读' || !q.passage || q.passage === i+1"><b>{{ passage.label }}</b>　{{ passage.text }}</p>
+                <p v-if="part.label !== '仔细阅读' || !q.passage || q.passage === i+1"><b>{{ passage.label }}</b>　<span
+                  :data-ink="passageKey(q.no, i)">{{ passage.text }}</span></p>
               </template>
             </details>
-            <p v-if="part.content?.word_bank">{{ part.content.word_bank.map((word,i) => String.fromCharCode(65+i) + '. ' + word).join('　') }}</p>
-            <div v-for="(text,key) in q.options" :key="key" class="option" :class="{ correct:key === q.answer, missed:key === q.chosen && key !== q.answer }">{{ key }}　{{ text }}</div>
+            <p v-if="part.content?.word_bank">
+              <template v-for="(word,i) in part.content.word_bank" :key="i">
+                <span :data-ink="'bank-' + i">{{ String.fromCharCode(65+i) + '. ' + word }}</span>{{ i + 1 < part.content.word_bank.length ? '　' : '' }}
+              </template>
+            </p>
+            <div v-for="(text,key) in q.options" :key="key" class="option" :class="{ correct:key === q.answer, missed:key === q.chosen && key !== q.answer }">
+              {{ key }}　<span :data-ink="'option-' + q.no + '-' + key">{{ text }}</span>
+            </div>
             <p class="answer"><b>我的答案　{{ q.chosen || '未答' }}</b><b>参考答案　{{ q.answer }}</b></p>
-            <p v-if="q.basis">{{ q.basis }}</p>
-            <p>{{ q.explanation || '该题未附详细解析。' }}</p>
-            <button v-if="visible.length > 1" @click="number = visible[(visible.indexOf(current) + 1) % visible.length].q.no">下一题 →</button>
+            <p v-if="q.basis" :data-ink="'basis-' + q.no">{{ q.basis }}</p>
+            <p :data-ink="q.explanation ? 'explanation-' + q.no : undefined">{{ q.explanation || '该题未附详细解析。' }}</p>
+            <button v-if="visible.length > 1" @click="nextQuestion">下一题 →</button>
           </article>
         </div>
         <p v-else>没有符合条件的题目。</p>
@@ -172,7 +191,7 @@ header, nav, .timing, .answer { display:flex; align-items:center; flex-wrap:wrap
 h3,h4 { margin:0; font-size:21px; font-weight:750 }
 h4 { font-size:18px; margin-bottom:10px }
 small,.hint { color:var(--cet-muted); font-size:14px; font-weight:400 }
-header small { font:600 12px monospace; letter-spacing:.14em; color:var(--cet-brand) }
+header { justify-content:space-between }
 nav { margin:16px 0; gap:6px }
 button { padding:9px 18px; border:1px solid var(--cet-card-border); background:var(--cet-card-bg); color:inherit; border-radius:1px; cursor:pointer }
 button[aria-pressed=true] { color:var(--cet-card-bg); background:var(--cet-ink); border-left:3px solid #e07639 }

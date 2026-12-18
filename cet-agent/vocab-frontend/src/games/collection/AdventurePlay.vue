@@ -86,7 +86,6 @@ const words = ref(new Set<string>())
 const openTerm = ref<SavedTerm>()
 const revealed = ref('')
 const review = computed(() => run.value.terms.find((n) => n.due === 0))
-const firstTry = computed(() => run.value.turns.filter((t) => t.passed && !t.errors).length)
 function save() {
   unsaved.value = !saveRun(book, game.id, run.value)
 }
@@ -232,12 +231,8 @@ function restart() {
             <Trophy /><strong>{{ skin.prize }}</strong>
           </div>
           <p>{{ game.ending }}</p>
-          <div class="wharf-caption">
-            第 {{ run.rounds }} 轮 · 首次答对 {{ firstTry }} / {{ run.total }} 关 · 记录
-            {{ run.terms.length }} 词
-          </div>
           <div class="wharf-buttons">
-            <a href="#/games" class="atlas-to-games">再选一个故事<ArrowRight /></a>
+            <a href="#/games" class="atlas-to-games">再选一个故事</a>
             <button class="wharf-secondary" @click="restart"><RefreshRight />再玩一轮</button>
           </div>
         </div>
@@ -254,14 +249,8 @@ function restart() {
                   stage.speaker
                 }}</span
               >
-              <span class="wharf-caption">{{
-                stage.mode === 'listen'
-                  ? turn.heard
-                    ? '已听完'
-                    : turn.helped
-                      ? '已开启原文辅助'
-                      : '听完广播或查看原文后操作'
-                  : '点击画线词查词'
+              <span v-if="stage.mode === 'listen'" class="wharf-caption">{{
+                turn.heard ? '已听完' : turn.helped ? '已开启原文辅助' : '听完广播或查看原文后作答'
               }}</span>
             </div>
             <HarborRadio
@@ -382,7 +371,7 @@ function restart() {
         </div>
       </div>
       <div v-if="log" class="wharf-log">
-        <span v-if="!run.terms.length">点击英文线索中的画线词，查过的词会收在这里。</span>
+        <span v-if="!run.terms.length">暂无查词记录。</span>
         <div v-for="note in run.terms" :key="note.word" class="wharf-row">
           <strong>{{ note.word }} · {{ note.meaning }}</strong>
           <HarborWordActions

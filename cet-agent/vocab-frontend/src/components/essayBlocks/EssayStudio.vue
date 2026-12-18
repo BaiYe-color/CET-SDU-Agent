@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WritingMethod from '@/components/WritingMethod.vue'
 import { trackLearning } from '@/utils/learningTrail'
 import TeachingExplanation from '@/components/TeachingExplanation.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
@@ -7,7 +8,7 @@ import { clean, createDraft, family, frames, groupsOfBlocks, join, detach, parag
 import { breaks, chainFor, connectionTip, labels as shortLabels, nextStep, pickPosition, plan, repairOrder, stepPosition } from './connections'
 import type { Verdict } from './transition'
 import BlockOutline from './BlockOutline.vue'
-import { profile } from './notch'
+import { blockShape as shape } from './notch'
 import { useBlockDrag } from './drag'
 import RhineIcon from '@/components/RhineIcon.vue'
 
@@ -58,7 +59,7 @@ function importLegacy() {
 const draft = computed(() => drafts.value[index.value])
 type Panel = 'blocks' | 'fill' | 'paper'
 const panel = ref<Panel>('blocks')
-const expanded = ref(false)
+const expanded = ref(true)
 const selected = ref(1)
 const slot = ref('context')
 const query = ref('')
@@ -80,9 +81,8 @@ const missing = computed(() => missingPiece(draft.value))
 const frameIndex = computed(() => frames.findIndex(pair => pair.start === draft.value.variants[1] && pair.end === draft.value.variants[9]))
 const label = (id:number) => id===1?'开头':id===9?'结尾':pieceById(id).title
 const middle = computed(() => used.value.filter(id => id!==1 && id!==9))
-const shape = (id:number) => profile(family(id))
-const entry = (id:number) => id===9 ? profile(0).bottom : shape(id).top
-const exit = (id:number) => id===1 ? profile(0).top : shape(id).bottom
+const entry = (id:number) => id===9 ? shape(1).bottom : shape(id).top
+const exit = (id:number) => id===1 ? shape(1).top : shape(id).bottom
 const faults = computed(()=>breaks(middle.value))
 const repair = computed(()=>repairOrder(middle.value))
 const rejection = ref('')
@@ -129,6 +129,7 @@ const open = computed(() => [...new Set(ranked.value.flatMap(b => b.parts.filter
 const named = computed(() => [...new Set(ranked.value.flatMap(b => b.parts.filter(t=>t.key).map(t=>t.key)))])
 const tips = computed(() => warnings(draft.value))
 const text = computed(() => draft.value.paragraphs.filter(a=>a.length).map(a=>a.map(id=>tokens(draft.value,id).map(t=>t.text).join('')).join(' ')).join('\n\n'))
+const methodText = computed(() => !open.value.length ? text.value : named.value.includes('reason') ? draft.value.values.reason : '')
 const count = computed(() => text.value.match(/[A-Za-z]+(?:'[A-Za-z]+)?/g)?.length ?? 0)
 const ready = computed(() => !missing.value && !open.value.length && !!draft.value.prompt.trim() && count.value<=1000 && text.value.length<=20000 && draft.value.prompt.length<=4000)
 const mine = '我的语料'
@@ -163,7 +164,7 @@ function cancelCheck(){
 }
 watch([index,selected,slot,custom,draft,()=>props.level,()=>props.model,()=>props.mode],cancelCheck,{deep:true,flush:'sync'})
 onBeforeUnmount(cancelCheck)
-const valueToCheck = computed(()=>clean(custom.value))
+const valueToCheck = computed(()=>clean(custom.value.replace(/[\r\n]+/g, ' ')))
 const surrounding = computed(()=>{
   const k=slot.value
   const edited={...draft.value,values:{...draft.value.values,[k]:valueToCheck.value}}
@@ -260,7 +261,7 @@ function run() {
     const field = next.parts.find(t=>t.key&&!t.text)!.key
     pick(next.id,field)
     reveal(next.id)
-    nextTick(()=>library.value?.querySelector<HTMLInputElement>('input[aria-label="自填语料"]')?.focus())
+    nextTick(()=>library.value?.querySelector<HTMLTextAreaElement>('textarea[aria-label="自填语料"]')?.focus())
   }
 }
 // Preview and review can both refer to the same finished composition.
@@ -451,12 +452,11 @@ const pending = computed(()=>{
   if ((edge===1 && !hasFrame.value) || !nextStep[edge]) return
   return {edge,id:nextStep[edge],hint:edge===2 ? '接让步或反驳' : '接'+shortLabels[nextStep[edge]]}
 })
-const frameBottom = computed(()=>pending.value || lastEdge.value===1 ? entry(9) : exit(lastEdge.value))
 const canvasRows = computed(()=>{
   const ids=[1,...middle.value,9]
   return ids.map((id,pos)=>{
     const previous=ids[pos-1]
-    const before=previous ? exit(previous) : profile(0).top
+    const before=previous ? exit(previous) : shape(1).top
     const drop=landing.value?.right===id ? landing.value : undefined
     const after=drop ? exit(drop.last) : before
     const issue=previous && id!==9 ? connectionTip(previous,id) : ''
@@ -464,7 +464,7 @@ const canvasRows = computed(()=>{
   })
 })
 const movingGroup = computed(()=>moving.value && 'chain' in moving.value ? moving.value.chain ?? [] : [])
-const chainText = (ids:number[])=>ids.map(n=>shortLabels[n]).join(' → ')
+const chainText = (ids:number[])=>ids.map(n=>shortLabels[n]).join(' · ')
 const status = computed(()=>{
   if (insertion.value) return insertion.value.reason || '松开插入「'+chainText(insertion.value.chain)+'」'
   return rejection.value || controls.value
@@ -476,7 +476,7 @@ select(used.value[0] || 1)
 <template>
   <section class="essay-studio" :class="{ dragging: moving }" @click.capture="suppress">
     <aside v-if="offerImport" class="legacy-import">
-      <span>发现旧版作文草稿。请先选好四级或六级，再导入一次。原稿会保留。</span>
+      <span>发现旧版作文草稿，导入后保留原稿。</span>
       <button type="button" class="primary" @click="importLegacy">导入到{{ level === 'CET-4' ? '四级' : '六级' }}</button>
       <button type="button" @click="offerImport=false">暂不导入</button>
     </aside>
@@ -506,13 +506,13 @@ select(used.value[0] || 1)
         </div>
         <div class="stack" data-canvas :class="{accepting:moving?.id,arriving:over?.piece&&moving?.id&&!insertion?.reason,refused:insertion?.reason}">
           <div class="assembly ink-0" :class="{enclosed:hasFrame,receiving:over?.piece===1}">
-            <BlockOutline :key="String(hasFrame)" frame :top="exit(1)" :bottom="frameBottom" />
+            <BlockOutline :key="String(hasFrame)" frame v-bind="shape(1)" />
             <template v-for="{ id, before, after, drop, issue } in canvasRows" :key="id">
               <div v-if="insertion?.reason && insertion.right===id" class="mismatch" :data-align="before" aria-hidden="true">
                 <span>{{ insertion.reason }}</span>
               </div>
               <div v-if="drop" class="landing-zone" :data-at="drop.index" aria-hidden="true">
-                <BlockOutline :top="before" :bottom="after" />
+                <BlockOutline :top="entry(drop.chain[0])" :bottom="exit(drop.last)" />
                 <span>{{ chainText([drop.left,...drop.chain]) }}</span>
               </div>
               <div v-if="id===9 && pending" class="build-next">
@@ -532,7 +532,7 @@ select(used.value[0] || 1)
               <div v-else :data-block="id" class="brick"
                 :class="['ink-'+family(id),{selected:selected===id,cap:id===1,tail:id===9,lifted:movingGroup.includes(id)&&id!==1,match:over?.piece===1&&family(id)===0,questionable:issue}]"
                 @pointerdown="grab($event,id)">
-                <BlockOutline v-if="family(id)" :top="issue ? entry(id) : after" :bottom="exit(id)" />
+                <BlockOutline v-if="family(id)" v-bind="shape(id)" />
                 <div :key="snapped===id||snapped===1&&id===9?snapKey:0" class="brick-face" :class="{snap:snapped===id||snapped===1&&id===9}" @click.self="focusBlock(id)">
                   <div class="brick-menu">
                     <button type="button" class="handle" :aria-label="'选择'+label(id)+'积木'" :title="family(id)?(chainFor(middle,id).length>1?'拖动整组换位':'拖动换位')+'，或按 Alt + ↑ / ↓ 移动':'选择首尾组合'"
@@ -555,7 +555,6 @@ select(used.value[0] || 1)
               <div v-if="id===1&&!hasFrame&&!middle.length&&!landing" class="assembly-guide">
                 <RhineIcon name="blocks" />
                 <h3>先亮出你的论点</h3>
-                <p>选好论点，再用论证、例证或反驳来支持它。</p>
                 <button class="choose-frame" @click="browse(1)">选论点</button>
               </div>
             </template>
@@ -585,9 +584,9 @@ select(used.value[0] || 1)
             <button v-for="(group,i) in groupsOfBlocks" :key="i" :class="'ink-'+i" :aria-pressed="category===i" @click="browse(i)"><i/>{{group.title}}</button>
           </nav>
           <header>
-            <span>{{ category===0 ? '开头和结尾成对添加' : '拖到匹配的缺口，或点选句型' }}</span>
             <button class="preview-toggle" :aria-expanded="expanded" @click="expanded=!expanded">{{ expanded ? '收起句型' : '展开句型' }}</button>
           </header>
+          <WritingMethod v-if="panel==='blocks'" :topic="draft.prompt" :text="methodText" />
           <label v-if="category===0 && hasFrame" class="ending-picker">
             单独调整结尾
             <select aria-label="选择结尾句型" :value="draft.variants[9]" @change="changeEnding">
@@ -611,50 +610,90 @@ select(used.value[0] || 1)
         <div ref="library" v-if="panel!=='blocks'" class="library-content">
           <template v-if="panel==='fill' && form">
             <div class="slot-head">
-              <div><h2>{{ form.label }}</h2><span>{{ form.form }}</span></div>
-              <p><TeachingExplanation :text="form.hint" :question="'想一想，「'+form.label+'」在这里要接什么成分？'" /></p>
-              <label v-if="slot==='topic'"><input type="checkbox" :checked="draft.plural" @change="record();draft.plural=!draft.plural"> 主题为复数</label>
+              <div>
+                <h2>{{ form.label }}</h2>
+                <span>{{ form.form }}</span>
+                <label v-if="slot==='topic'">
+                  <input type="checkbox" :checked="draft.plural" @change="record();draft.plural=!draft.plural">
+                  主题为复数
+                </label>
+              </div>
+              <p><TeachingExplanation category="写作" phase="before" :show-method="false" :material="draft.prompt" :text="form.hint" :question="'想一想，「'+form.label+'」在这里要接什么成分？'" /></p>
             </div>
-            <form class="manual" @submit.prevent="fill(custom)">
-              <input aria-label="自填语料" v-model="custom" maxlength="500" placeholder="自己写一段英文" autocomplete="off">
-              <button :disabled="!valueToCheck" type="submit">填入</button>
-              <button v-if="draft.values[slot]" type="button" @click="fill('')" aria-label="清除该空">×</button>
+            <form class="manual" aria-label="填写当前语料" @submit.prevent="fill(valueToCheck)">
+              <div class="manual-field">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5ZM14 6l4 4M4 16l4 4" /></svg>
+                <textarea aria-label="自填语料" v-model="custom" maxlength="500" placeholder="输入你的英文表达" autocomplete="off" lang="en"
+                  rows="1" enterkeyhint="done" @keydown.enter="if (!$event.isComposing) { $event.preventDefault(); if (valueToCheck) fill(valueToCheck) }" />
+                <button v-if="draft.values[slot]" type="button" class="clear-slot" @click="fill('')" aria-label="清除该空" title="清除该空">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+                </button>
+              </div>
+              <button class="fill-button" :disabled="!valueToCheck" type="submit">填入</button>
             </form>
             <div class="verify-bar">
-              <button type="button" class="verify" :disabled="testing || !valueToCheck || !mode" @click="checkTransition">{{ testing?'检测中…':'检测衔接' }}</button>
-              <span>{{ mode==='model'?'AI 复核':mode==='local'?'本机语法检测':'检测服务未连接' }} · 通过后入库</span>
+              <button type="button" class="verify" :disabled="testing || !valueToCheck || !mode" @click="checkTransition">
+                <RhineIcon name="checked" />{{ testing?'检测中…':'检测衔接' }}
+              </button>
+              <span>{{ mode==='model'?'AI 复核 · 通过后入库':mode==='local'?'本机语法检测 · 通过后入库':'检测服务未连接' }}</span>
             </div>
             <div v-if="failure || verdict" class="feedback" role="status" :class="{passed:verdict?.passed}">
               <strong>{{ failure || (verdict?.passed?'已通过 · 已收入我的语料':verdict?.category+' · 未入库') }}</strong>
               <p v-if="verdict">{{ verdict.advice }}</p>
               <button v-if="verdict?.suggestion" class="suggest-fix" @click="custom=verdict?.suggestion || custom">试用建议 · {{ verdict.suggestion }}</button>
             </div>
-            <div class="bank-switch">
-              <button :aria-pressed="!mineOnly" @click="mineOnly=false;query=''">推荐语料</button>
-              <button :aria-pressed="mineOnly" @click="mineOnly=true;query=''">我的语料 · {{ personal.length }}</button>
-            </div>
-            <div class="filter">
-              <select v-if="!mineOnly" aria-label="语料分组" v-model="group"><option value="">适合此空</option><option v-for="g in groups" :key="g">{{ g }}</option></select>
-              <input type="search" v-model="query" aria-label="搜索语料" placeholder="搜索中英文">
+            <WritingMethod :topic="draft.prompt" :slot="slot" :role="form.label" :values="draft.values"
+              :text="valueToCheck || draft.values[slot]" :checked="!!verdict" />
+            <div class="bank-tools">
+              <div class="bank-switch" role="group" aria-label="语料来源">
+                <button :aria-pressed="!mineOnly" @click="mineOnly=false;query=''">推荐语料</button>
+                <button :aria-pressed="mineOnly" @click="mineOnly=true;query=''">我的语料 <span>{{ personal.length }}</span></button>
+                <small role="status">{{ options.length }} 条</small>
+              </div>
+              <div class="filter">
+                <select v-if="!mineOnly" aria-label="语料分组" v-model="group">
+                  <option value="">适合此空</option>
+                  <option v-for="g in groups" :key="g">{{ g }}</option>
+                </select>
+                <label class="search-field">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.6"/><path d="m15 15 6 6"/></svg>
+                  <input type="search" v-model="query" aria-label="搜索语料" :placeholder="mineOnly?'搜索我的英文表达':'搜索中英文'">
+                </label>
+              </div>
             </div>
             <div class="choices" :key="slot+group+mineOnly">
               <div class="choice-row" v-for="item in options" :key="item.en">
-              <button class="choice" :aria-pressed="item.en===draft.values[slot]"
-                @pointerdown="startChoice($event,item)" @click="applyChoice(item)">
-                <span class="grip" aria-hidden="true">⠿</span>
-                <span><strong lang="en">{{ item.en }}</strong>
-                  <small>{{ item.zh }} <em v-if="item.en===currentSample">本题示例</em><em v-else-if="!item.slots.includes(slot)">{{ slots[item.slots[0]].label }}</em></small></span>
-              </button>
-              <button v-if="mineOnly" class="discard" :aria-label="'从我的语料移除 '+item.en" @click="discard(item.en)">移除</button>
+                <button class="choice" :aria-pressed="item.en===draft.values[slot]"
+                  @pointerdown="startChoice($event,item)" @click="applyChoice(item)">
+                  <span class="grip" aria-hidden="true"><i class="grip-dots"></i></span>
+                  <span class="choice-text">
+                    <strong lang="en">{{ item.en }}</strong>
+                    <small>
+                      <span>{{ item.zh }}</span>
+                      <em v-if="item.en===currentSample">本题示例</em>
+                      <em v-else-if="!item.slots.includes(slot)">{{ slots[item.slots[0]].label }}</em>
+                    </small>
+                  </span>
+                  <svg class="choice-action" viewBox="0 0 24 24" aria-hidden="true">
+                    <path v-if="item.en===draft.values[slot]" d="m4 12 5 5 11-11" />
+                    <path v-else d="M5 12h14M12 5v14" />
+                  </svg>
+                </button>
+                <button v-if="mineOnly" class="discard" :aria-label="'从我的语料移除 '+item.en" title="从我的语料移除" @click="discard(item.en)">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3m-9 0 1 15h10l1-15m-8 4v7m4-7v7"/></svg>
+                </button>
               </div>
-              <p v-if="!options.length">{{ mineOnly&&!query?'这个空还没有通过检测的语料。':'换个关键词，或选择其他分组。' }}</p>
+              <div v-if="!options.length" class="bank-empty">
+                <p>{{ mineOnly&&!query?'暂无个人语料。':'没有找到匹配的语料。' }}</p>
+                <button v-if="query || (!mineOnly && group)" @click="query=''; group=''">清除筛选</button>
+              </div>
             </div>
-            <button class="next primary" @click="advance">{{ open.length?'下一空':missing?'继续拼搭':'查看全文' }}</button>
           </template>
           <template v-else-if="panel==='paper'">
             <div class="paper-title"><strong>{{ count }} 词</strong><span>{{ level }} · {{ draft.paragraphs.filter(a=>a.length).length }} 段</span></div>
+            <WritingMethod :topic="draft.prompt" :text="methodText" :checked="ready" />
             <article class="manuscript" lang="en">
-              <p v-if="!used.length">从积木库挑一句，开始搭建全文。</p>
+              <p v-if="!used.length">暂无正文。</p>
               <p v-for="(row,i) in draft.paragraphs.filter(row=>row.length)" :key="i">
                 <template v-for="id in row" :key="id">
                   <template v-for="(token,k) in tokens(draft,id)" :key="k">
@@ -672,7 +711,13 @@ select(used.value[0] || 1)
             </div>
             <p class="piece-tip">{{ level }} · {{ mode==='model' ? modelName : mode==='local' ? '本机语法检测' : '正在读取模型' }}</p>
           </template>
-          <div v-else class="blank"><RhineIcon name="blocks" /><p>选中画布中的空位，写下自己的语料，或拖入推荐表达。</p></div>
+          <div v-else class="blank"><RhineIcon name="blocks" /><p>尚未选择空位。</p></div>
+        </div>
+        <div v-if="panel==='fill' && form" class="fill-next">
+          <span>已填 {{ named.length - open.length }} / {{ named.length }} 项</span>
+          <button class="next primary" @click="advance">
+            {{ open.length?'下一空':missing?'继续拼搭':'查看全文' }}
+          </button>
         </div>
       </aside>
     </div>
@@ -681,13 +726,13 @@ select(used.value[0] || 1)
       <div v-if="moving" class="moving-brick" :class="[moving.id?'ink-'+family(moving.id):'flying-word',{docked:over&&moving.id,blocked:insertion?.reason}]" :data-shape="moving.choice && slotShape(over?.key || moving.choice.slots[0])"
         :style="{left:point.x+'px',top:point.y+'px'}">
         <template v-if="moving.id===1">
-          <BlockOutline frame v-bind="profile(0)" />
+          <BlockOutline frame v-bind="shape(1)" />
           <span>{{ frames[moving.variant].title }}</span>
           <span class="c-gap"></span>
           <span>结尾</span>
         </template>
         <template v-else-if="moving.id">
-          <BlockOutline v-bind="shape(moving.id)" />
+          <BlockOutline :top="entry(moving.id)" :bottom="exit(movingGroup[movingGroup.length-1] ?? moving.id)" />
           <img :src="icon(moving.id)" alt="">{{ movingGroup.length>1 ? chainText(movingGroup) : pieceById(moving.id).variants[moving.variant].label }}
         </template>
         <template v-else>{{ moving.choice?.en }}</template>

@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import TeachingExplanation from '@/components/TeachingExplanation.vue'
+import { globalStyle, methodFor } from '@/composables/teaching'
+import { listeningPreview, listeningReview } from '@/utils/listeningMethod'
+import type { QuestionReview } from '@/utils/readingListeningReview'
 import { computed, nextTick, onActivated, onDeactivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { bookFromLevel, type CetLevel } from '@/composables/vocabSession'
@@ -337,13 +340,33 @@ const highlightedEvidence = ref<string | null>(null)
 
 
 const studyRef = ref<InstanceType<typeof ListeningStudy> | null>(null)
-const evidenceByQuestion = ref<Record<number, QuestionEvidence>>({})
+const evidenceByQuestion = ref<Record<number, QuestionEvidence & { method: string }>>({})
 const evidenceRanges = ref<{ start: number; end: number }[]>([])
 const locatingQuestion = ref<number | null>(null)
 const focusedQuestion = ref<number | null>(null)
 const coachRef = ref<InstanceType<typeof ListeningCoach> | null>(null)
 const revealing = ref(false)
 const result = ref<Attempt | null>(null)
+const listeningMethod = computed(() => methodFor('听力'))
+const evidenceMethod = computed(() => JSON.stringify([
+  listeningMethod.value?.id, listeningMethod.value?.version, globalStyle.value?.id, globalStyle.value?.version,
+]))
+const listeningFeedback = computed(() => {
+  const attempt = result.value
+  const passage = activePassage.value
+  const method = listeningMethod.value
+  if (!method || !attempt || !passage || !showAnswers.value || attempt.revealed === false ||
+      passage.id !== attempt.passage_id || attempt.source !== (passage.is_generated ? 'ai' : 'exam')) return
+  const feedback = new Map<number, QuestionReview>()
+  for (const q of passage.questions) {
+    const row = attempt.questions.find(item => item.q_no === q.q_no)
+    if (!row) continue
+    const review = listeningReview(method, q, row, showScript.value ? passage.transcript : '',
+      evidenceByQuestion.value[q.q_no], analysisEntryFor(q.q_no))
+    if (review) feedback.set(q.q_no, review)
+  }
+  return feedback.size ? feedback : undefined
+})
 const history = ref<Attempt[]>([])
 const submitting = ref(false)
 const playCount = ref(0)
@@ -418,13 +441,14 @@ async function locateQuestion(qNo: number) {
   const attempt = result.value
   if (!attempt || attempt.revealed === false || locatingQuestion.value !== null) return
   const cached = evidenceByQuestion.value[qNo]
-  if (cached) { await focusLocated(cached); return }
+  const method = evidenceMethod.value
+  if (cached && (cached.origin === 'existing_analysis' || cached.method === method)) { await focusLocated(cached); return }
   const mine = viewVersion
   locatingQuestion.value = qNo
   try {
     const evidence = await locateQuestionEvidence(attempt.id, qNo)
-    if (mine !== viewVersion || result.value?.id !== attempt.id) return
-    evidenceByQuestion.value = { ...evidenceByQuestion.value, [qNo]: evidence }
+    if (mine !== viewVersion || result.value?.id !== attempt.id || evidence.q_no !== qNo) return
+    evidenceByQuestion.value = { ...evidenceByQuestion.value, [qNo]: { ...evidence, method } }
     await focusLocated(evidence)
   } catch (e) {
     if (mine === viewVersion && result.value?.id === attempt.id) ElMessage.error(String(e))
@@ -845,7 +869,6 @@ onMounted(async () => {
     <div class="lis-workspace">
     <CampusScene scene="sound" :playing="listeningNow">
       <h1>听力训练与精听</h1>
-      <div class="lis-hero-note"><span>听录音</span><span>独立作答</span><span>诊断与精听</span></div>
     </CampusScene>
     <p v-if="targetMessage" role="status" class="lis-playback-notice">{{ targetMessage }}</p>
     <div class="lis-toolbar">
@@ -961,7 +984,7 @@ onMounted(async () => {
         <div class="lis-player-card">
           <div class="lis-player-heading">
             <LearningModel class="listening-headphone-model" model="listening-headphones" alt="蓝白耳机" interactive compact :active="listeningNow" :energy="listeningNow ? .5 : 0" />
-            <div><strong>听力播放器</strong><p>专注聆听，再选出你的答案</p></div>
+            <strong>听力播放器</strong>
             <span class="lis-player-badge">{{ book === 'cet4' ? 'CET-4' : 'CET-6' }}</span>
           </div>
         <template v-if="!activePassage.is_generated">
@@ -1063,6 +1086,13 @@ onMounted(async () => {
           <div class="lis-question-section-heading">
             <h3>听音作答</h3><span>{{ result ? '本段已提交' : '已选 ' + answeredCount + ' / ' + activePassage.questions.length + ' 题' }}</span>
           </div>
+          <p v-if="!result && listeningMethod?.profile?.before" class="lis-method">
+            <strong>{{ listeningMethod.title }}</strong>　{{ listeningMethod.profile.before }}
+            {{ listeningPreview(listeningMethod, activePassage.questions) }}
+          </p>
+          <p v-else-if="listeningFeedback && listeningMethod?.profile?.after" class="lis-method">
+            <strong>{{ listeningMethod.title }}</strong>　{{ listeningMethod.profile.after }}
+          </p>
           <progress class="lis-answer-progress" :value="answeredCount" :max="activePassage.questions.length || 1" aria-label="本段答题进度"></progress>
           <ol class="lis-question-list">
             <li v-for="q in activePassage.questions" :key="q.id" class="lis-question">
@@ -1097,12 +1127,18 @@ onMounted(async () => {
                 </li>
               </ul>
               <div v-if="showAnswers && result" class="lis-answer-line">答案：{{ answerFor(q) || '暂无标准答案，本题未计分' }}</div>
+              <p v-if="listeningFeedback?.has(q.q_no)" class="lis-method">
+                <TeachingExplanation category="听力" phase="after" :show-method="false"
+                  :text="listeningFeedback.get(q.q_no)?.text" :question="listeningFeedback.get(q.q_no)?.question ?? '哪一句原声支持这个答案？'" />
+              </p>
               <div v-if="isWrongQuestion(q.q_no)" class="lis-question-evidence">
                 <button class="lis-reveal-btn" :disabled="locatingQuestion !== null" @click="locateQuestion(q.q_no)">
                   {{ locatingQuestion === q.q_no ? '正在定位…' : '定位关键句' }}
                 </button>
                 <div v-if="evidenceByQuestion[q.q_no]" class="lis-evidence-card">
-                  <p>AI 辅助定位 · {{ evidenceByQuestion[q.q_no].reason }}</p>
+                  <p v-if="evidenceByQuestion[q.q_no].origin === 'existing_analysis' || evidenceByQuestion[q.q_no].method === evidenceMethod">
+                    AI 辅助定位 · {{ evidenceByQuestion[q.q_no].reason }}
+                  </p>
                   <div v-for="(span, index) in evidenceByQuestion[q.q_no].spans" :key="span.sentence_id">
                     <blockquote>{{ span.text }}</blockquote>
                     <button class="lis-reveal-btn" @click="playLocated(evidenceByQuestion[q.q_no], index)">
@@ -1123,9 +1159,8 @@ onMounted(async () => {
             <span v-if="result.total !== result.graded">（{{ result.total - result.graded }} 题无标准答案，未计分）</span>
             · {{ result.script_viewed ? '辅助练习（看过原文）' : '听音作答' }} · 已保存
           </p>
-          <p v-else>完成本段全部题目后提交。</p>
         </div>
-        <ListeningCoach v-if="result?.coach_available" ref="coachRef" :attempt="result" @reveal="revealAnswers" @stop="stopPlayback" />
+        <ListeningCoach v-if="result?.coach_available" ref="coachRef" :attempt="result" :show-answers="showAnswers" @reveal="revealAnswers" @stop="stopPlayback" />
         <details class="lis-history" @toggle="loadHistory">
           <summary>本段历史记录（最近 {{ history.length }} 次）</summary>
           <button class="lis-reveal-btn" @click="loadHistory">刷新记录</button>
@@ -1136,15 +1171,15 @@ onMounted(async () => {
           </button>
         </details>
         <p role="status">{{ playbackNotice }}</p>
-        <p v-if="focusedQuestion !== null" class="lis-evidence-heading">第 {{ focusedQuestion }} 题的原文依据已高亮，可点击高亮句重听。</p>
+        <p v-if="focusedQuestion !== null" class="lis-evidence-heading">第 {{ focusedQuestion }} 题的原文依据已高亮</p>
         <ListeningStudy :playback="activeSubtitle" :following="subtitleFollowing" :playback-kind="subtitlePlaybackKind" @follow="followSubtitles" ref="studyRef" :evidence-ranges="evidenceRanges" :passage="activePassage" :enabled="showScript" :evidence="highlightedEvidence" @replay="replayEvidence" @stop="stopPlayback" />
 
       </section>
       <section class="lis-detail lis-detail-empty" v-else>
         <p v-if="activeSource === 'ai' && !sourcePassages.length">
-          还没有 AI 生成的题。点右上"+ 生成新题"开始。
+          暂无 AI 生成题
         </p>
-        <p v-else>请从左侧选一段听力开始。</p>
+        <p v-else>未选择听力材料</p>
       </section>
 
       <!-- 解析对话面板: AI 生成题专属, 右侧滑出, handle 常驻 -->
@@ -1178,7 +1213,7 @@ onMounted(async () => {
         <div ref="panelBodyRef" class="lis-panel-body">
           <div v-if="!activePassage.analysis && !panelChatMessages.length" class="lis-panel-empty">
             <p v-if="regeneratingAnalysisFlag">正在生成分析…</p>
-            <p v-else>生成题目解析，或直接提问。</p>
+            <p v-else>暂无解析</p>
           </div>
           <template v-if="activePassage.analysis">
             <div
@@ -1194,7 +1229,8 @@ onMounted(async () => {
                 </span>
               </div>
               <p class="lis-panel-seed-line">
-                <TeachingExplanation :text="entry.correct_reason" question="哪一句原声支持这个答案？" />
+                <TeachingExplanation category="听力" phase="after" :show-method="false" :text="entry.correct_reason"
+                  :question="listeningFeedback?.get(entry.q_no)?.question ?? '哪一句原声支持这个答案？'" />
               </p>
               <p
                 v-for="(reason, letter) in entry.distractors"
@@ -1255,15 +1291,12 @@ onMounted(async () => {
 .lis-kicker { color: var(--cet-brand-deep); font-size: 11px; font-weight: 800; letter-spacing: .18em; }
 .lis-hero h1 { margin: 8px 0 10px; color: var(--cet-ink); font-size: 29px; font-weight: 700; letter-spacing: -.5px; }
 .lis-hero p { margin: 0; color: var(--cet-muted); font-size: 13px; line-height: 1.8; }
-.lis-hero-note { display: flex; gap: 14px; color: var(--cet-muted); font-size: 11px; white-space: nowrap; }
-.lis-hero-note span:first-child { color: var(--cet-brand-deep); }
 .lis-library-heading { display: flex; justify-content: space-between; align-items: center; padding: 4px 4px 14px; font-size: 13px; color: var(--cet-ink); }
 .lis-library-heading span { font-size: 11px; color: var(--cet-muted); font-weight: 400; }
 .lis-passage-meta { font-size: 11px; color: var(--cet-muted); }
 .lis-player-card { padding: 20px; border: 1px solid var(--cet-line); border-radius: 12px; background: var(--cet-surface); margin-bottom: 26px; }
 .lis-player-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .lis-player-heading strong { font-size: 15px; font-weight: 600; color: var(--cet-ink); }
-.lis-player-heading p { margin: 4px 0 0; font-size: 12px; color: var(--cet-muted); }
 .lis-player-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: var(--cet-brand-tint); color: var(--cet-brand-deep); font-size: 24px; }
 .lis-player-badge { margin-left: auto; padding: 5px 9px; background: var(--cet-surface-2); color: var(--cet-muted); border: 1px solid var(--cet-line); border-radius: 6px; font-size: 11px; font-weight: 600; }
 .lis-question-section-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -1273,6 +1306,8 @@ onMounted(async () => {
 .lis-answer-progress::-webkit-progress-value { background: var(--cet-brand); transition: width .2s; }
 .lis-answer-progress::-moz-progress-bar { background: var(--cet-brand); }
 .lis-workspace button:focus-visible, .lis-workspace select:focus-visible, .lis-history summary:focus-visible { outline: 2px solid var(--cet-brand); outline-offset: 3px; }
+.lis-method { margin: 12px 0; color: var(--cet-text); font-size: 15px; line-height: 1.75; overflow-wrap: anywhere; }
+.lis-method strong { color: var(--cet-brand-deep); }
 .lis-question-evidence { margin: 12px 0; }
 .lis-evidence-card { margin-top: 8px; padding: 12px; border-left: 3px solid var(--cet-brand, #578); background: color-mix(in srgb, var(--cet-brand, #578) 6%, transparent); border-radius: 6px; }
 .lis-evidence-card p, .lis-evidence-card blockquote { margin: 8px 0; line-height: 1.7; }
@@ -2047,12 +2082,8 @@ onMounted(async () => {
 <style scoped>
 .lis-workspace .sky { margin-bottom: 20px; }
 #app .lis-workspace .sky h1 { margin: 0; font: 650 clamp(22px,3vw,34px)/1.35 var(--cet-font); color: inherit; }
-.lis-workspace .sky .lis-hero-note { display: flex; flex-wrap: wrap; color: inherit; background: none; padding: 0; border: 0; margin-top: 16px; }
-.lis-workspace .sky .lis-hero-note span { border-color: currentColor; }
 .lis-player-heading .listening-headphone-model { height: 80px; width: 82px; margin: -12px 0 -12px -10px; flex-shrink: 0; }
 @media (max-width: 600px) {
-  .lis-workspace .sky .lis-hero-note { gap: 4px 8px; line-height: 1.5; font-size: 12px; }
-  .lis-workspace .sky .lis-hero-note span + span { padding-left: 0; border: 0; }
   .lis-player-heading .listening-headphone-model { height: 64px; width: 60px; margin: -8px 0; }
 }
 </style>

@@ -1,3 +1,4 @@
+import type { RetrievalSource } from '@/utils/retrieval'
 import { reactive } from 'vue'
 import type { Router } from 'vue-router'
 import type { CetLevel } from './vocabSession'
@@ -34,6 +35,7 @@ export interface Message {
   role: 'user' | 'assistant'
   content: string
   links?: ChatLink[]
+  references?: RetrievalSource[]
   local_only?: boolean
 }
 

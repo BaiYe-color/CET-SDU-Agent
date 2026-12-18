@@ -1,4 +1,6 @@
-export type Notch = 'left' | 'center' | 'right'
+import { joints } from './connections'
+
+export type Notch = 'left' | 'center' | 'right' | 'arch'
 
 type Frame = { spine: number; opening: number; closing: number; endGap?: number }
 
@@ -13,7 +15,18 @@ export function profile(group:number) {
   return profiles[group]
 }
 
+const ports = {claim:'left',main:'center',debate:'right',analysis:'arch'} as const
+
+export function blockShape(id:number) {
+  const edge = joints[id === 9 ? 1 : id]
+  return {top:ports[edge.top],bottom:ports[edge.bottom]}
+}
+
 function joint(left:number, width:number, d:1 | -1, side:Notch) {
+  if (side==='arch') {
+    const start=left+width/2-d*15
+    return `H${start} c${d*6} 0 ${d*5} 8 ${d*15} 8 s${d*9} -8 ${d*15} -8`
+  }
   if (side==='left') {
     const start=left+(d===1 ? 12 : 48)
     return `H${start} q${d*3} 0 ${d*3} 3 v2 q0 3 ${d*3} 3 h${d*24} q${d*3} 0 ${d*3} -3 v-2 q0 -3 ${d*3} -3`

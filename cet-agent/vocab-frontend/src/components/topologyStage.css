@@ -1,0 +1,437 @@
+.topology {
+  --powered: #73f0d9;
+  --heat: #ffd182;
+  --slate: #9cb3bb;
+  --surface: #0b2028;
+  --edge: rgb(180 220 230 / 0.17);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  border-radius: 16px;
+  background: var(--surface);
+  color-scheme: dark;
+  color: #f6fbfb;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.5;
+  container: topology / inline-size;
+}
+.topology.big {
+  border-radius: 0;
+  width: 100vw;
+  height: 100dvh;
+}
+.topology.pinned {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+}
+.topology .model-space {
+  position: relative;
+  min-height: 0;
+  width: 100%;
+  aspect-ratio: 1.975;
+  background: radial-gradient(ellipse at center, #173f48, #07141c);
+  overflow: hidden;
+  user-select: none;
+}
+.topology.big .model-space {
+  flex: 1;
+  aspect-ratio: auto;
+}
+.topology .model-viewport {
+  display: block;
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+  outline-offset: -3px;
+}
+.topology .model-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: #cfe3e8;
+  font-size: 17px;
+}
+.topology .model-label,
+.topology .model-ops button,
+.topology .model-close {
+  appearance: none;
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: none;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0;
+  cursor: pointer;
+  box-shadow: none;
+  white-space: nowrap;
+  transition:
+    background-color 0.16s,
+    color 0.16s;
+}
+.topology .model-label::before,
+.topology .model-label::after,
+.topology .model-ops button::before,
+.topology .model-ops button::after {
+  content: none;
+}
+.topology .model-label {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  pointer-events: none;
+  color: #e1ebec;
+  font-size: clamp(15px, 1.53cqw, 21px);
+  line-height: 1.24;
+  font-weight: 620;
+  text-shadow:
+    0 1px 4px #031219,
+    0 0 7px #031219,
+    0 0 4px #031219;
+  background: none;
+  padding: 3px 2px;
+  outline-offset: 2px;
+}
+.topology .number {
+  color: #90ceca;
+  font:
+    620 0.88em/1.15 'Segoe UI',
+    Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.topology .teaching .number {
+  color: #f1bd7a;
+}
+.topology .metric {
+  position: absolute;
+  top: 100%;
+  font-size: 0.9em;
+  color: #c3dbdf;
+  font-weight: 520;
+  font-variant-numeric: tabular-nums;
+}
+.topology .completed {
+  --node: var(--powered);
+}
+.topology .running {
+  --node: var(--heat);
+}
+.topology .failed {
+  --node: #ff929c;
+}
+.topology .warning {
+  --node: #ffb17d;
+}
+.topology .skipped {
+  --node: var(--slate);
+}
+.topology .flag {
+  display: grid;
+  place-items: center;
+  background: var(--node);
+  width: 1.05em;
+  height: 1.05em;
+  border-radius: 50%;
+  font-weight: 780;
+  color: #18262f;
+  text-shadow: none;
+}
+.topology .model-label:is(.lit, .skipped) {
+  color: var(--node);
+}
+.topology .model-label:is(.picked, :hover, :focus-visible) {
+  background: none;
+  color: #fff;
+  text-decoration: underline;
+  text-decoration-color: var(--powered);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 2px;
+}
+.topology .model-tools,
+.topology .model-legend,
+.topology .model-legend span,
+.topology .model-ops,
+.topology .evidence-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.topology .model-tools {
+  position: relative;
+  justify-content: space-between;
+  gap: 10px 18px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--edge);
+  font-weight: 520;
+  color: #d8e5e8;
+}
+.topology .model-legend {
+  gap: 7px 18px;
+}
+.topology .model-legend span {
+  gap: 8px;
+  font-size: 16px;
+}
+.topology .model-legend span:not(.interaction)::before {
+  content: '';
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--node);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--node) 42%, transparent);
+}
+.topology .model-legend .interaction {
+  color: #b5cbd1;
+  font-weight: 400;
+  padding-left: 18px;
+  border-left: 1px solid var(--edge);
+}
+.topology .model-ops {
+  gap: 6px;
+}
+.topology .model-ops button,
+.topology .model-close {
+  padding: 0 11px;
+  height: 37px;
+  min-width: 37px;
+  border: 1px solid var(--edge);
+  background: #19323a;
+  color: #f3f9f9;
+  border-radius: 10px;
+  font-size: 16px;
+  line-height: 1.2;
+}
+.topology .model-ops button:nth-child(-n + 2),
+.topology .model-close {
+  padding: 0;
+}
+.topology .model-ops button:hover,
+.topology .model-close:hover {
+  background: #26505a;
+  color: white;
+}
+.topology .model-ops svg,
+.topology .model-close svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.topology .model-evidence {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  transform: translate(-50%, 0);
+  bottom: 10px;
+  width: min(650px, calc(100% - 20px));
+  max-height: 42%;
+  box-sizing: border-box;
+  overflow: auto;
+  border: 1px solid rgb(186 232 225 / 0.32);
+  background: rgb(13 39 48 / 0.98);
+  padding: 14px 18px 16px;
+  border-radius: 14px;
+  box-shadow: 0 6px 30px rgb(0 10 15 / 0.52);
+  color: #e9f3f3;
+  font-size: 17px;
+}
+.topology .evidence-title {
+  gap: 8px 14px;
+  color: var(--node, #ccdddf);
+}
+.topology .evidence-title strong {
+  font-size: 20px;
+  color: #fff;
+}
+.topology .model-evidence p {
+  margin: 5px 0 0;
+  color: #e4edef;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.topology .model-close {
+  margin-left: auto;
+  width: 36px;
+  height: 36px;
+}
+@container topology (max-width:920px) {
+  .topology .model-legend .interaction {
+    display: none;
+  }
+  .topology .model-label {
+    gap: 3px;
+  }
+}
+@container topology (max-width:720px) {
+  .topology .model-tools {
+    justify-content: center;
+    padding: 11px;
+  }
+  .topology .model-legend {
+    justify-content: center;
+  }
+  .topology .model-legend span {
+    font-size: 15px;
+  }
+  .topology .model-label {
+    font-size: 14px;
+  }
+  .topology .metric {
+    display: none;
+  }
+}
+@container topology (max-width:640px) {
+  .topology .model-space {
+    aspect-ratio: 0.595;
+  }
+  .topology .model-label {
+    font-size: clamp(13px, 3.69cqw, 17px);
+  }
+  .topology .model-label .number {
+    font-size: 0.83em;
+  }
+  .topology .model-evidence {
+    padding: 10px;
+    font-size: 16px;
+  }
+  .topology .evidence-title {
+    gap: 6px;
+  }
+  .topology .evidence-title strong {
+    font-size: 17px;
+  }
+}
+@container topology (max-width:335px) {
+  .topology .number {
+    display: none;
+  }
+  .topology .model-ops {
+    gap: 4px;
+  }
+  .topology .model-ops button:not(:nth-child(-n + 2)) {
+    padding-inline: 7px;
+  }
+}
+
+.topology .model-viewport:focus-visible {
+  outline: 2px solid #63bfb4;
+}
+.topology .model-space.hide-metrics .metric,
+.topology .model-label.hide-value .metric {
+  display: none;
+}
+.topology .model-space .model-label::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -1px;
+  right: -6px;
+  bottom: -2px;
+  left: -6px;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse closest-side,
+    rgb(7 25 34 / 0.94) 38%,
+    rgb(7 25 34 / 0.64) 75%,
+    transparent 108%
+  );
+}
+.topology .model-label .metric {
+  text-shadow:
+    0 0 5px #05232f,
+    0 0 4px #05232f,
+    0 0 2px #05232f;
+}
+.topology .model-label .metric::before {
+  content: '';
+  position: absolute;
+  inset: -3px -8px;
+  z-index: -1;
+  background: radial-gradient(ellipse closest-side, rgb(7 25 34 / 0.8) 53%, transparent);
+}
+@media (pointer: coarse) {
+  .topology:not(.big) .model-viewport {
+    touch-action: pan-y !important;
+  }
+}
+@container topology (min-width: 641px) {
+  .topology:not(.big) .model-space {
+    max-height: max(430px, calc(100dvh - 251px));
+  }
+  .topology .model-space.hide-metrics .model-label {
+    font-size: clamp(15px, 1.42cqw, 18px);
+  }
+  .topology .model-space.compact-font .model-label {
+    font-size: 14px;
+  }
+}
+
+.topology .model-space button.model-label {
+  transition: color 0.15s ease !important;
+  translate: none !important;
+}
+
+.topology .model-evidence {
+  scroll-margin-block: 106px 14px;
+}
+.topology .model-evidence.upper {
+  top: 10px;
+  bottom: auto;
+}
+@container topology (max-width: 420px) {
+  .topology .model-space .model-label {
+    font-size: clamp(13px, 4.23cqw, 15px);
+    text-shadow:
+      0 1px 2px #061b26,
+      0 -1px 2px #061b26,
+      1px 0 4px #061b26;
+  }
+  .topology .model-space .model-label::before {
+    background: radial-gradient(
+      ellipse closest-side,
+      #0b212c 62%,
+      rgb(9 29 40 / 0.83) 83%,
+      transparent 112%
+    );
+  }
+  .topology .number {
+    display: none;
+  }
+}
+
+.topology .model-lite {
+  color: #edfffa;
+  border: 1px solid #698f91;
+  background: #1e464c;
+  padding: 9px 15px;
+  margin-top: 14px;
+  border-radius: 12px;
+  cursor: pointer;
+  font: inherit;
+}

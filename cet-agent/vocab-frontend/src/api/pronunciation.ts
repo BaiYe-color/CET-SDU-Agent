@@ -37,12 +37,17 @@ export type Measurement = {
     reference_label: string
     comparison_key: string
     unassessed: string[]
+    missing?: string[]
     components: {
       code: string
       label: string
       value: number | null
       weight: number
       detail: string
+      observed?: number | null
+      expected?: number | null
+      error?: number | null
+      unit?: string
     }[]
   }
   version: string
@@ -68,6 +73,8 @@ export type Measurement = {
     semitones: (number | null)[]
     f0_hz: (number | null)[]
     energy_dbfs: number[]
+    intensity_db?: (number | null)[]
+    hnr_db?: (number | null)[]
     waveform: number[][]
   }
   features: {
@@ -75,7 +82,18 @@ export type Measurement = {
     pitch_range_st: number
     ending_delta_st: number | null
     word_rate_per_minute: number | null
+    f0_p10_hz?: number | null
+    f0_p90_hz?: number | null
+    voiced_percent?: number | null
+    intensity_range_db?: number | null
+    hnr_median_db?: number | null
+    utterance_ms?: number | null
+    pause_ms?: number | null
+    pause_percent?: number | null
+    intensity_frames?: number
+    hnr_frames?: number
   }
+  algorithm?: { praat?: string; step_s?: number; pitch_floor?: number; pitch_ceiling?: number }
   visuals?: {
     coverage_percent: number
     contour_mae_st: number | null
@@ -102,7 +120,23 @@ export type Measurement = {
   }[]
   reference?: { label: string; result: Measurement; audio_url: string }
 }
+export type PronunciationLesson = {
+  model: string
+  anchor: string
+  title: string
+  primary: string
+  observation: string
+  advice: { summary: string; steps: string[]; focus: string }
+  axes: {
+    code: string
+    label: string
+    cue: string
+    note: string
+    clips: { start_s: number; end_s: number; location?: string }[]
+  }[]
+}
 export type Practice = {
+  lesson?: PronunciationLesson
   id: string
   exercise_id: string
   created_at: number

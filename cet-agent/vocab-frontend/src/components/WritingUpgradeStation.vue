@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WritingMethod from '@/components/WritingMethod.vue'
 import { trackLearning } from '@/utils/learningTrail'
 import TeachingExplanation from '@/components/TeachingExplanation.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
@@ -144,8 +145,9 @@ async function copy() {
       <textarea
         id="upgrade-original" v-model="draft.text" rows="5" aria-describedby="upgrade-count"
         :aria-invalid="length > 600"
-        :placeholder="online ? '写下中文或英文短语、句子或一小段话，看看用英语怎么表达。' : '写下自己的英文短语、句子或一小段话。'"
+        :placeholder="online ? '中文或英文语料' : '英文语料'"
       ></textarea>
+      <WritingMethod v-if="!result?.upgraded && length <= 600" :text="draft.text" :upgrade="result" :checked="!!result" />
       <div class="row toolbar">
         <div class="goals" role="group" aria-label="升级目标">
           <button v-for="(label, key) in goals" :key="key" type="button"
@@ -170,14 +172,14 @@ async function copy() {
           </button>
         </div>
         <p ref="output" lang="en" class="english">{{ result.upgraded }}</p>
-        <p class="explanation"><TeachingExplanation :text="result.explanation" question="改写前后，哪一个表达更准确？" /></p>
+        <p class="explanation"><TeachingExplanation category="写作" :show-method="false" :material="draft.text" :text="result.explanation" question="改写前后，哪一个表达更准确？" /></p>
         <ul v-if="result.changes.length">
           <li v-for="(item, index) in result.changes" :key="index">
-            <div class="diff"><span>{{ item.before }}</span><span aria-label="改为">→</span><strong>{{ item.after }}</strong></div>
+            <div class="diff"><span>{{ item.before }}</span><span class="revised-label">改为</span><strong>{{ item.after }}</strong></div>
             <p v-if="item.reason !== result.explanation">{{ item.reason }}</p>
           </li>
         </ul>
-        <p class="note">复制到「模板练习」，通过衔接检测后即可入库。</p>
+        <WritingMethod :text="draft.text" :upgrade="result" checked />
       </article>
     </div>
   </section>
@@ -190,13 +192,13 @@ header { margin-bottom: 16px; }
 h1, h2, p { margin: 0; }
 h1, h2, label { color: var(--cet-ink); }
 h1 { font-size: 26px; line-height: 1.35; }
-h2, label { font-size: 16px; font-weight: 650; }
-.source, .count, small, .note { font-size: 13px; font-weight: 400; color: var(--cet-muted); }
+h2, label { font-size: 18px; font-weight: 650; }
+.source, .count, small { font-size: 15px; font-weight: 400; color: var(--cet-muted); }
 .count { font-variant-numeric: tabular-nums; }
 .editor, .answer { padding: 20px; border-radius: 12px; border: 1px solid var(--cet-card-border); background: var(--cet-card-bg); }
-textarea { display: block; box-sizing: border-box; width: 100%; min-height: 130px; resize: vertical; margin: 12px 0 16px; padding: 13px 15px; font: inherit; font-size: 16px; line-height: 1.7; color: var(--cet-input-text); background: var(--cet-input-bg); border: 1px solid var(--cet-input-border); border-radius: 8px; }
+textarea { display: block; box-sizing: border-box; width: 100%; min-height: 130px; resize: vertical; margin: 12px 0 16px; padding: 13px 15px; font: inherit; font-size: 18px; line-height: 1.7; color: var(--cet-input-text); background: var(--cet-input-bg); border: 1px solid var(--cet-input-border); border-radius: 8px; }
 textarea::placeholder { color: var(--cet-muted); }
-button { display: inline-flex; justify-content: center; align-items: center; gap: 7px; padding: 8px 14px; min-height: 36px; font: inherit; font-size: 14px; font-weight: 600; border: 0; border-radius: 7px; background: transparent; color: var(--cet-muted); cursor: pointer; }
+button { display: inline-flex; justify-content: center; align-items: center; gap: 7px; padding: 8px 14px; min-height: 42px; font: inherit; font-size: 15px; font-weight: 600; border: 0; border-radius: 7px; background: transparent; color: var(--cet-muted); cursor: pointer; }
 button:focus-visible, textarea:focus { outline: 2px solid var(--cet-brand); outline-offset: 2px; }
 button:hover:not(:disabled) { color: var(--cet-ink); background: var(--cet-brand-tint); }
 .goals { display: flex; padding: 3px; border-radius: 9px; background: var(--cet-surface-2); }
@@ -205,7 +207,7 @@ button:hover:not(:disabled) { color: var(--cet-ink); background: var(--cet-brand
 .submit:hover:not(:disabled) { background: var(--cet-brand); color: var(--cet-brand-fg); filter: brightness(1.08); }
 button:disabled { opacity: .55; cursor: not-allowed; }
 svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-p, li { font-size: 14px; line-height: 1.75; }
+p, li { font-size: 15px; line-height: 1.75; }
 .notice, .answer, .editor p { margin-top: 16px; }
 .notice { padding: 12px 16px; background: var(--cet-surface-2); border-radius: 8px; }
 .warning { color: var(--cet-verdict-bad-fg); }
@@ -214,9 +216,9 @@ p, li { font-size: 14px; line-height: 1.75; }
 .explanation { white-space: pre-line; }
 ul { margin: 14px 0 0; padding: 0; list-style: none; }
 li { padding: 12px 0; border-top: 1px solid var(--cet-card-border); }
+.revised-label { font-size:14px; color:var(--rl-ok); background:var(--rl-hover); padding:1px 8px; border-radius:6px; }
 .diff { display: flex; align-items: baseline; gap: 2px 10px; flex-wrap: wrap; font-size: 16px; color: var(--cet-muted); }
 .diff strong { color: var(--cet-brand-deep); }
-.note { margin-top: 10px; }
 @media (max-width: 560px) {
   .editor, .answer { padding: 14px; }
   h1 { font-size: 22px; }

@@ -4,20 +4,24 @@ html[data-rhine] #app .chat-wrap .home-task {
   background:var(--rl-panel);color:var(--rl-ink); font-size:14px;
   border:1px solid var(--rl-line);border-inline-start:3px solid var(--rl-orange);
   margin-bottom:12px;padding:14px 18px 9px;
-  & a {font-size:13px;color:var(--rl-link);font-weight:700;text-decoration:none}
-  & a:hover {text-decoration:underline}
+  & a {display:inline-flex;align-items:center;justify-self:start;gap:8px;font:650 14px/1.35 var(--rl-sans);color:var(--rl-ink);text-decoration:none;white-space:nowrap}
+  & a:is(:hover,:focus-visible) {color:var(--rl-link);}
+  & .ht-overview a {font-size:16px;}
+  & .ht-alt {display:inline-flex;align-items:center;justify-content:center;color:var(--rl-ink);border:1px solid var(--rl-strong-line);background:var(--rl-panel);border-radius:2px;font:600 14px/1.35 var(--rl-sans);padding:6px 12px;}
+  & .ht-alt:hover {border-color:var(--rl-link);color:var(--rl-link);background:var(--rl-tint);}
+  & .ht-controls > button {box-sizing:border-box;min-height:40px;border-radius:2px}
+  & .ht-controls .ht-swap {width:40px;padding:0}
+  & .ht-swap svg {transition:transform .28s var(--cet-ease);}
+  & .ht-swap:active svg {transform:rotate(145deg);}
   & button {border:1px solid var(--rl-ink);background:var(--rl-ink);color:var(--rl-panel);font-weight:650;padding:9px 15px;cursor:pointer;font-size:14px;white-space:nowrap}
   & button:hover {background:var(--rl-link)}
   & .ht-overview {display:grid;gap:6px;border-right:1px solid var(--rl-line);padding-right:20px}
-  & .ht-overview a {font-size:16px;color:var(--rl-ink)}
   & .ht-budget,& .ht-reason {font-size:13px;color:var(--rl-muted);line-height:1.55}
   & .ht-focus {display:grid; gap:3px}
   & .ht-focus strong {font-size:17px;line-height:1.35}
   & .ht-line, & .ht-controls, & .ht-footer {display:flex;align-items:center;gap:14px}
   & .ht-line {color:var(--rl-link);font-size:12px;font-weight:650}
   & .ht-time {font:700 12px var(--rl-mono);letter-spacing:.06em}
-  & .ht-alt {border:none;color:var(--rl-link);background:transparent;padding:3px 0;font-size:13px}
-  & .ht-alt:hover {text-decoration:underline}
   & .ht-footer {border-top:1px solid var(--rl-line);padding-top:6px;color:var(--rl-muted);font-size:12px;flex-wrap:wrap;row-gap:4px}
   & .ht-footer a {margin-left:auto}
   & .ht-footer,& .ht-plan,& p {grid-column:1/-1}
@@ -153,9 +157,12 @@ html[data-rhine] #app .chat-wrap {
   & .practice-symbol { width:clamp(28px,2.5vw,36px); }
   & .practice-entry strong {font-size:17px;font-weight:700;line-height:1.35;}
   & .practice-entry small {display:block;font-size:13px;color:var(--rl-muted);margin-top:3px;}
-  & .practice-arrow { position:absolute;right:15px;top:14px; color:var(--rl-muted); }
+  & .practice-arrow, & .ht-arrow {box-sizing:content-box;flex:none;width:16px;height:16px;padding:4px;border:1px solid var(--rl-strong-line,var(--rl-line));border-radius:2px;color:var(--rl-ink);transition:transform .18s var(--cet-ease), border-color .18s;}
+  & .practice-arrow {position:absolute;right:10px;top:9px;}
+  & a:is(:hover,:focus-visible) .ht-arrow {color:var(--rl-link);border-color:currentColor;transform:translate(1px,-1px);}
+  & .reply-links .ht-arrow {vertical-align:middle;margin-left:4px;}
   & .practice-entry:is(:hover,:focus-visible) { color:var(--rl-link); background:var(--rl-tint); box-shadow:inset 3px 0 var(--rl-orange); }
-  & .practice-entry:hover .practice-arrow { color:var(--rl-link); transform:translate(2px,-2px); }
+  & .practice-entry:hover .practice-arrow { color:var(--rl-link); border-color:currentColor; transform:translate(1px,-1px); }
   & .row { display:flex; margin:0 auto 22px; width:min(100%,950px); }
   & .row.user { justify-content:flex-end; }
   & .row .bubble {
@@ -183,23 +190,15 @@ html[data-rhine] #app .chat-wrap {
     border:0;
   }
   & .suggestions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px; }
-  & .suggestions button, & .study-companion-toggle summary {
+  & .suggestions button, & .suggestions .art-link, & .study-partner {
     display:inline-flex; gap:7px; align-items:center;
     color:var(--rl-text);font-size:13px; padding:6px 12px; height:33px;
     border:1px solid var(--rl-line);background:var(--rl-panel);cursor:pointer;
   }
   & .suggestions button::before { content:"+"; color:var(--rl-link); font:16px var(--rl-mono); }
-  & .suggestions button:not(:disabled):hover,& .study-companion-toggle summary:hover { color:var(--rl-link); background:var(--rl-tint); }
+  & .suggestions button:not(:disabled):hover,& .suggestions .art-link:hover,& .study-partner:hover { color:var(--rl-link); background:var(--rl-tint); }
   & .suggestions button:disabled {color:var(--rl-muted); background:none;}
-  & .study-companion-toggle { margin-left:auto; position:relative; }
-  & .study-companion-toggle summary { background:transparent; color:var(--rl-muted); border:0; padding-inline:5px; }
-  & .study-companion-toggle summary::-webkit-details-marker {display:none}
-  & .study-companion-toggle[open] summary { color:var(--rl-link); }
-  & .chat-study-mascot {
-    position:absolute;right:0;bottom:calc(100% + 6px);z-index:3; width:145px;height:155px;
-    background:var(--rl-panel);border:1px solid var(--rl-strong-line);border-top:3px solid var(--rl-orange);
-    filter:saturate(.5);
-  }
+  & .study-partner {margin-left:auto;text-decoration:none;}
   & .composer-form {
     display:flex; align-items:center; gap:18px; padding:12px 14px 12px 20px;
     position:relative;border:1px solid var(--rl-strong-line); background:var(--rl-panel);
@@ -308,7 +307,7 @@ html[data-rhine] #app .chat-wrap {
     & .hint span:first-child {font-size:9px;letter-spacing:.04em;}
     & .hint span:last-child {font-size:10px;}
     & .row .bubble {padding:11px 13px;max-width:96%;}
-    & .study-companion-toggle summary {font-size:0;gap:0;padding:4px;}
+    & .study-partner {font-size:0;gap:0;padding:4px;}
   }
 }
 @media(max-width:540px) {
@@ -326,7 +325,7 @@ html[data-rhine] #app .chat-wrap {
 }
 @media (max-width:540px) and (max-height:780px) {
   html[data-rhine] #app .chat-wrap {
-    & .module-no, & .practice-arrow {display:none;}
+    & .module-no {display:none;}
     & .practice-entry {padding-block:7px;}
     & .terminal-hero {min-height:166px;padding-block:10px;}
     & .welcome-title {margin-block:20px 10px;}

@@ -5,7 +5,7 @@ import { startLearningTask } from '@/utils/learningTrail'
 
 export const modules: Record<string, string> = {
   vocab:'词汇复习', typing:'打字', dictation:'默写', wordbook:'背单词', assessment:'词汇量快测',
-  phrases:'短语句式', cloze:'句子填空', reading:'阅读', coach:'真题带练', synonyms:'同义星系',
+  phrases:'短语句式', cloze:'句子填空', reading:'阅读题库', coach:'阅读指导', synonyms:'同义星系',
   listening:'听力', writing:'作文', rewrite:'句子升级', blocks:'模板练习', upgrade:'语料升级',
   translation:'翻译', speaking:'口语', shadowing:'影视跟读', pronunciation:'发音训练',
   exam:'限时模考', games:'游戏', chat:'备考对话', skills:'方法带练'

@@ -7,7 +7,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
-from .catalog import BY_ID, VERSION
+from .catalog import VERSION, resolve_exercise
 from .engine import AudioError, analyze
 
 app = FastAPI(title="English Prosody Analysis", docs_url=None, redoc_url=None)
@@ -48,14 +48,15 @@ async def analysis(
     pitch_floor: float = Form(60),
     pitch_ceiling: float = Form(600),
 ):
-    if exercise_id not in BY_ID:
+    exercise = resolve_exercise(exercise_id)
+    if not exercise:
         raise HTTPException(404, "练习不存在。")
     data = await file.read(12 * 1024 * 1024 + 1)
     if not data or len(data) > 12 * 1024 * 1024:
         raise HTTPException(413, "音频不能为空，且最多 12 MB。")
     try:
         return await run_in_threadpool(
-            analyze, data, BY_ID[exercise_id], start_s, end_s, pitch_floor, pitch_ceiling
+            analyze, data, exercise, start_s, end_s, pitch_floor, pitch_ceiling
         )
     except AudioError as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -72,7 +73,8 @@ async def analysis_stream(
     pitch_floor: float = Form(60),
     pitch_ceiling: float = Form(600),
 ):
-    if exercise_id not in BY_ID:
+    exercise = resolve_exercise(exercise_id)
+    if not exercise:
         raise HTTPException(404, "练习不存在。")
     data = await file.read(12 * 1024 * 1024 + 1)
     if not data or len(data) > 12 * 1024 * 1024:
@@ -87,7 +89,7 @@ async def analysis_stream(
         try:
             result = analyze(
                 data,
-                BY_ID[exercise_id],
+                exercise,
                 start_s,
                 end_s,
                 pitch_floor,

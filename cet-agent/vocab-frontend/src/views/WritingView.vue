@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WritingMethod from '@/components/WritingMethod.vue'
 import TeachingExplanation from '@/components/TeachingExplanation.vue'
 import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, watch } from 'vue'
 import { routerKey } from 'vue-router'
@@ -11,7 +12,7 @@ import WritingWorkflow from '@/components/WritingWorkflow.vue'
 import WritingRewritePractice from '@/components/WritingRewritePractice.vue'
 import WritingUpgradeStation from '@/components/WritingUpgradeStation.vue'
 import type { WritingLevel as Level } from '@/content/writingRewrites'
-import { advanceWritingFlow, newWritingFlow } from '@/utils/writingFlow'
+import { advanceWritingFlow, isWritingScore, newWritingFlow } from '@/utils/writingFlow'
 
 type ModelOption = { id: string; name: string }
 type TopicMode = 'manual' | 'ai'
@@ -93,7 +94,8 @@ function newDraft(level: Level) {
   try { chosen = localStorage.getItem(topicKey(level) + ':chosen') || '' } catch {}
   return {
     level, recent, topic: recent.includes(chosen) ? chosen : recent[0] || '', essay: '', running: false, error: '',
-    result: null as FinalResult | null, progress: [] as string[],
+    reviewed: { topic: '', essay: '' },
+    result: null as FinalResult | null, progress: [] as { label: string; warning: boolean }[],
     flow: newWritingFlow(), streamDone: false, topicMode: 'manual' as TopicMode,
     selectedThemeIds: [] as string[], selectedGenreIds: [] as string[],
     customRequirement: '', generatingTopic: false, topicError: '', pickError: '',
@@ -102,6 +104,10 @@ function newDraft(level: Level) {
   }
 }
 const { level, current: draft } = useLevelSessions(newDraft)
+const currentReview = computed(() => {
+  const { result, reviewed, topic, essay } = draft.value
+  return result && reviewed.topic === topic.trim() && reviewed.essay === essay.trim()
+})
 const previousDrafts = shallowReactive(new Map<Level, ReturnType<typeof newDraft>>())
 const MAX_THEMES = 3
 const MAX_GENRES = 1
@@ -448,6 +454,7 @@ function onLevelChange(value: Level) {
 async function review() {
   const session = draft.value
   if (!canReview.value) return
+  session.reviewed = { topic: session.topic.trim(), essay: session.essay.trim() }
   session.running = true
   session.error = ''
   session.result = null
@@ -459,8 +466,7 @@ async function review() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        topic: session.topic.trim(),
-        essay: session.essay.trim(),
+        ...session.reviewed,
         level: session.level,
         model: model.value || undefined,
       }),
@@ -492,8 +498,15 @@ function handleFrame(session: ReturnType<typeof newDraft>, frame: string) {
   if (event === 'error') session.error = payload.message || '评分失败'
   if (event !== 'node') return
   session.flow = advanceWritingFlow(session.flow, payload.node, payload.data)
-  session.progress.push(NODE_LABELS[payload.node] || payload.node)
-  if (payload.data?.final_result) session.result = payload.data.final_result
+  const result = payload.data?.final_result
+  if (result && (result.route === 'invalid' || isWritingScore(result.score))) session.result = result
+  const missingMain = ['fuse', 'chief_examiner'].includes(payload.node) && !session.flow.metrics?.[payload.node]?.length
+  const missingParts = payload.node === 'score_dimensions' && session.flow.metrics?.score_dimensions?.length !== 5
+  const warning = missingMain ? '总分暂缺' : missingParts ? '分项暂缺' : ''
+  session.progress.push({
+    label: warning || NODE_LABELS[payload.node] || payload.node,
+    warning: !!warning || payload.node === 'invalid',
+  })
 }
 </script>
 
@@ -570,7 +583,7 @@ function handleFrame(session: ReturnType<typeof newDraft>, frame: string) {
               <div class="picks-section">
                 <div class="picks-head">
                   <span class="picks-title">主题</span>
-                  <small>最多选择 {{ MAX_THEMES }} 个，不选即随机（已选 {{ draft.selectedThemeIds.length }}）</small>
+                  <small>{{ draft.selectedThemeIds.length }} / {{ MAX_THEMES }}</small>
                 </div>
                 <div class="chip-grid">
                   <button
@@ -591,7 +604,7 @@ function handleFrame(session: ReturnType<typeof newDraft>, frame: string) {
               <div class="picks-section">
                 <div class="picks-head">
                   <span class="picks-title">题材</span>
-                  <small>最多选择 {{ MAX_GENRES }} 个，不选即随机（已选 {{ draft.selectedGenreIds.length }}）</small>
+                  <small>{{ draft.selectedGenreIds.length }} / {{ MAX_GENRES }}</small>
                 </div>
                 <div class="chip-grid genre-grid">
                   <button
@@ -614,7 +627,7 @@ function handleFrame(session: ReturnType<typeof newDraft>, frame: string) {
                 v-model="draft.customRequirement"
                 rows="2"
                 :disabled="draft.running || draft.generatingTopic"
-                placeholder="额外要求 (选填): 例如“关注大学生视角” / “包含个人经历”"
+                placeholder="额外要求（选填）"
                 class="autosize custom-req"
                 @input="autoresize($event.target as HTMLTextAreaElement)"
               ></textarea>
@@ -659,7 +672,7 @@ function handleFrame(session: ReturnType<typeof newDraft>, frame: string) {
             rows="4"
             :disabled="topicImportBusy"
             class="autosize"
-            :placeholder="draft.topicMode === 'ai' ? 'AI 生成的题目会填在这里，可直接编辑微调' : '粘贴 CET-4 / CET-6 作文题目与要求'"
+            placeholder="作文题目与要求"
             @input="autoresize($event.target as HTMLTextAreaElement)"
           ></textarea>
         </div>
@@ -681,7 +694,7 @@ function handleFrame(session: ReturnType<typeof newDraft>, frame: string) {
                 @click="chooseEssayFile(true)">追加一页</button>
             </div>
           </div>
-          <p v-if="draft.imports.essay.pending" class="import-status" role="status">正在处理 {{ draft.imports.essay.pendingName }}，完成后可核对文字。</p>
+          <p v-if="draft.imports.essay.pending" class="import-status" role="status">正在处理 {{ draft.imports.essay.pendingName }}…</p>
           <p v-if="draft.imports.essay.error" class="import-error" role="alert">{{ draft.imports.essay.error }}</p>
           <ul v-if="draft.imports.essay.files.length" class="import-files" aria-live="polite">
             <li v-for="(item, index) in draft.imports.essay.files" :key="index"><strong>{{ item.name }}</strong> · {{ importMessage(item) }}</li>
@@ -694,10 +707,11 @@ function handleFrame(session: ReturnType<typeof newDraft>, frame: string) {
             lang="en"
             :disabled="essayImportBusy"
             class="autosize essay-input"
-            placeholder="上传后在这里核对正文，也可以直接输入或粘贴。"
+            placeholder="英文正文"
             @input="autoresize($event.target as HTMLTextAreaElement)"
           ></textarea>
         </div>
+        <WritingMethod v-if="!currentReview" :topic="draft.topic" :text="draft.essay" />
         <div class="form-foot">
           <span>{{ level }} · {{ wordCount }} 词 · 建议 {{ level === 'CET-6' ? '150–200' : '120–180' }} 词 · {{ models.find((item) => item.id === model)?.name || '跟随系统设置' }}</span>
           <button type="button" :disabled="!canReview" @click="review">
@@ -709,12 +723,12 @@ function handleFrame(session: ReturnType<typeof newDraft>, frame: string) {
       <section v-if="draft.running || draft.progress.length" class="panel progress-panel">
         <div class="progress-head">
           <h2>评审进度</h2>
-          <span class="progress-percent">{{ draft.streamDone ? '评审完成' : draft.error ? '评审中断' : '评审中' }}</span>
+          <span class="progress-percent">{{ draft.error ? '评审中断' : draft.flow.route === 'invalid' ? '本次未评分' : draft.streamDone ? (draft.result ? '评审完成' : '总分暂缺') : '评审中' }}</span>
         </div>
         <details v-if="draft.progress.length" class="progress-details">
           <summary>查看评审节点 ({{ draft.progress.length }})</summary>
           <div class="steps">
-            <span v-for="(step, index) in draft.progress" :key="`${step}-${index}`">✓ {{ step }}</span>
+            <span v-for="(step, index) in draft.progress" :key="index" :class="{ warning: step.warning }">{{ step.warning ? '' : '✓ ' }}{{ step.label }}</span>
           </div>
         </details>
       </section>
@@ -722,15 +736,20 @@ function handleFrame(session: ReturnType<typeof newDraft>, frame: string) {
       </div>
 
       <div v-if="draft.result" class="col-result">
-      <section class="panel result-panel">
+      <section v-if="draft.result.route === 'invalid'" class="panel no-grade" role="status">
+        <h2>本次未评分</h2>
+        <p>{{ draft.result.summary }}</p>
+      </section>
+      <section v-else class="panel result-panel">
         <div class="score">
           <strong>{{ draft.result.score }}</strong><span>/ 15</span>
-          <small>档位 {{ draft.result.band }} · {{ draft.result.route === 'chief_examiner' ? '主考官裁决' : draft.result.route === 'invalid' ? '不可评分' : '一致性融合' }}</small>
+          <small>档位 {{ draft.result.band }} · {{ draft.result.route === 'chief_examiner' ? '主考官裁决' : '一致性融合' }}</small>
           <small>{{ resultModelName }}</small>
         </div>
         <div class="result-body">
-          <p class="summary"><TeachingExplanation :text="draft.result.summary" question="哪句最能表达你的观点？后面的论据怎样支持它？" /></p>
-          <div v-if="draft.result.dimensions" class="radar-block">
+          <WritingMethod v-if="currentReview" :topic="draft.reviewed.topic" :text="draft.reviewed.essay" :evidence="draft.result.evidence" checked />
+          <p class="summary"><TeachingExplanation category="写作" :show-method="false" :material="draft.reviewed.topic" :text="draft.result.summary" question="哪句最能表达你的观点？后面的论据怎样支持它？" /></p>
+          <div v-if="draft.result.dimensions && radarLabels.every(label => isWritingScore(label.score))" class="radar-block">
             <h3>五维评分</h3>
             <svg class="radar" viewBox="0 0 320 320" role="img" aria-label="五维评分雷达图">
               <polygon
@@ -767,6 +786,7 @@ function handleFrame(session: ReturnType<typeof newDraft>, frame: string) {
               </g>
             </svg>
           </div>
+          <p v-else-if="draft.streamDone" class="missing-dimensions">分项暂缺。</p>
           <div class="columns">
             <div><h3>优点</h3><ul><li v-for="item in draft.result.strengths" :key="item">{{ item }}</li><li v-if="!draft.result.strengths.length">暂无</li></ul></div>
             <div><h3>优先改进</h3><ul><li v-for="item in draft.result.priorities" :key="item">{{ item }}</li><li v-if="!draft.result.priorities.length">暂无</li></ul></div>
@@ -774,7 +794,7 @@ function handleFrame(session: ReturnType<typeof newDraft>, frame: string) {
           <div v-if="draft.result.evidence.length" class="evidence">
             <h3>原文证据</h3>
             <article v-for="(item, index) in draft.result.evidence" :key="index" :class="item.polarity">
-              <q>{{ item.quote }}</q><p><TeachingExplanation :text="item.explanation" :question="item.polarity==='supports' ? '这句话在哪一点上支撑了你的观点？' : '这句话里，哪个用词或衔接最需要修改？'" /></p>
+              <q>{{ item.quote }}</q><p><TeachingExplanation category="写作" :show-method="false" :material="item.quote" :text="item.explanation" :question="item.polarity==='supports' ? '这句话在哪一点上支撑了你的观点？' : '这句话里，哪个用词或衔接最需要修改？'" /></p>
             </article>
           </div>
         </div>
@@ -800,7 +820,7 @@ function handleFrame(session: ReturnType<typeof newDraft>, frame: string) {
 .writing-page { max-width: 920px; margin: 0 auto; padding: 20px 20px 64px; transition: max-width 320ms ease; }
 .writing-page.wide { max-width: 1400px; }
 .sub-tabs { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--cet-card-border); }
-.sub-tabs button { background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 10px 18px; font-size: 14px; font-weight: 600; color: var(--cet-muted); cursor: pointer; transition: color 160ms ease, border-color 160ms ease; border-radius: 0; }
+.sub-tabs button { background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 10px 18px; font-size: 15px; font-weight: 600; color: var(--cet-muted); cursor: pointer; transition: color 160ms ease, border-color 160ms ease; border-radius: 0; }
 .sub-tabs button:hover { color: var(--cet-ink); }
 .sub-tabs button.active { color: var(--cet-brand); border-bottom-color: var(--cet-brand); }
 .topic-history select {display:block;width:100%;max-width:100%;margin:6px 0;padding:8px;color:inherit;background:var(--cet-panel);text-overflow:ellipsis}
@@ -814,7 +834,7 @@ function handleFrame(session: ReturnType<typeof newDraft>, frame: string) {
   #app .writing-page .sub-tabs button { padding:10px 2px; flex:auto; white-space:nowrap; }
   #app .writing-page.block-page { padding:10px 10px 24px; }
 }
-.practice-placeholder p { margin: 0; font-size: 13px; }
+.practice-placeholder p { margin: 0; font-size: 15px; }
 .writing-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; transition: grid-template-columns 320ms ease; }
 .writing-layout.has-result { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .col-form, .col-result { min-width: 0; }
@@ -823,51 +843,55 @@ function handleFrame(session: ReturnType<typeof newDraft>, frame: string) {
 @media (max-width: 960px) { .writing-layout.has-result { grid-template-columns: minmax(0, 1fr); } }
 header { margin-bottom: 20px; }
 h1 { margin: 0; color: var(--cet-ink); font-size: 26px; }
-header p { margin: 7px 0 0; color: var(--cet-muted); font-size: 13px; }
+header p { margin: 7px 0 0; color: var(--cet-muted); font-size: 15px; }
 .panel { background: var(--cet-card-bg); border: 1px solid var(--cet-card-border); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
 label { display: block; margin-bottom: 16px; }
 label span, h2, h3 { display: block; color: var(--cet-ink); font-weight: 600; }
-label span { margin-bottom: 7px; font-size: 13px; }
+label span { margin-bottom: 7px; font-size: 15px; }
 textarea { width: 100%; box-sizing: border-box; resize: vertical; border: 1px solid var(--cet-input-border); border-radius: 7px; background: var(--cet-input-bg); color: var(--cet-input-text); padding: 10px 12px; font: 14px/1.6 var(--cet-font); outline: none; }
 textarea.autosize { overflow: hidden; resize: none; min-height: 96px; }
 textarea.autosize.essay-input { min-height: 150px; font-size: 15px; line-height: 1.7; }
 textarea.autosize.custom-req { min-height: 56px; }
 select { min-width: min(260px, 100%); max-width: 100%; border: 1px solid var(--cet-input-border); border-radius: 7px; background: var(--cet-input-bg); color: var(--cet-input-text); padding: 9px 11px; font: 14px var(--cet-font); outline: none; }
-label small { display: block; margin-top: 6px; color: var(--cet-muted); font-size: 11px; }
+label small { display: block; margin-top: 6px; color: var(--cet-muted); font-size: 14px; }
 textarea:focus, select:focus { border-color: var(--cet-brand); box-shadow: 0 0 0 2px var(--cet-brand-tint); }
-.form-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; color: var(--cet-muted); font-size: 12px; }
-button { border: 0; border-radius: 7px; padding: 9px 20px; background: var(--cet-brand); color: var(--cet-brand-fg); font-weight: 600; cursor: pointer; }
+.form-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; color: var(--cet-muted); font-size: 14px; }
+button { border: 0; border-radius: 7px; padding: 9px 20px; background: var(--cet-brand); color: var(--cet-brand-fg); font-size: 16px; font-weight: 600; cursor: pointer; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 h2 { margin: 0 0 12px; font-size: 15px; }
 .progress-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
 .progress-head h2 { margin: 0; }
-.progress-percent { color: var(--cet-brand-deep); font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; }
+.progress-percent { color: var(--cet-brand-deep); font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
 .progress-bar { width: 100%; height: 8px; border: 0; border-radius: 999px; overflow: hidden; background: var(--cet-surface-2); appearance: none; -webkit-appearance: none; }
 .progress-bar::-webkit-progress-bar { background: var(--cet-surface-2); border-radius: 999px; }
 .progress-bar::-webkit-progress-value { background: var(--cet-brand); border-radius: 999px; transition: width 300ms ease; }
 .progress-bar::-moz-progress-bar { background: var(--cet-brand); border-radius: 999px; }
 .progress-details { margin-top: 12px; }
-.progress-details summary { cursor: pointer; color: var(--cet-muted); font-size: 12px; padding: 4px 0; user-select: none; }
+.progress-details summary { cursor: pointer; color: var(--cet-muted); font-size: 14px; padding: 4px 0; user-select: none; }
 .progress-details summary:hover { color: var(--cet-ink); }
 .progress-details[open] summary { margin-bottom: 8px; }
 .steps { display: flex; flex-wrap: wrap; gap: 8px; }
-.steps span { padding: 5px 9px; border-radius: 5px; background: var(--cet-brand-tint); color: var(--cet-brand-deep); font-size: 12px; }
+.steps span { padding: 5px 9px; border-radius: 5px; background: var(--cet-brand-tint); color: var(--cet-brand-deep); font-size: 14px; }
+.steps .warning { background: var(--rl-tint); color: var(--rl-link); }
 .error { padding: 12px 15px; border-radius: 7px; background: var(--cet-verdict-bad-bg); color: var(--cet-verdict-bad-fg); }
 .result-panel { display: grid; grid-template-columns: 150px 1fr; gap: 24px; }
+.no-grade h2 { margin: 0 0 8px; color: var(--rl-link); }
+.no-grade p, .missing-dimensions { margin: 0; font-size: 16px; line-height: 1.65; }
+.missing-dimensions { color: var(--rl-link); }
 .score strong { display: block; color: var(--cet-brand); font-size: 64px; line-height: 1; }
 .score span { color: var(--cet-muted); }
 .score small { display: block; margin-top: 9px; color: var(--cet-muted); line-height: 1.5; }
 .summary { margin-top: 0; line-height: 1.7; }
 .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-h3 { margin: 10px 0 6px; font-size: 13px; }
-ul { margin: 0; padding-left: 20px; line-height: 1.7; font-size: 13px; }
-.evidence article { border-left: 3px solid var(--cet-brand); padding: 8px 12px; margin-top: 9px; background: var(--cet-surface-2); font-size: 13px; }
+h3 { margin: 10px 0 6px; font-size: 15px; }
+ul { margin: 0; padding-left: 20px; line-height: 1.7; font-size: 15px; }
+.evidence article { border-left: 3px solid var(--cet-brand); padding: 8px 12px; margin-top: 9px; background: var(--cet-surface-2); font-size: 15px; }
 .evidence article.limits { border-left-color: var(--cet-verdict-bad-fg); }
 .evidence q { color: var(--cet-ink); font-weight: 600; }
 .evidence p { margin: 5px 0 0; color: var(--cet-muted); }
 .topic-block { margin-bottom: 16px; }
 .topic-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px 12px; }
-.topic-label, .essay-label { margin: 0; color: var(--cet-ink); font-weight: 600; font-size: 13px; }
+.topic-label, .essay-label { margin: 0; color: var(--cet-ink); font-weight: 600; font-size: 15px; }
 .topic-import { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
 .essay-block { margin-bottom: 16px; }
 .essay-label { margin-bottom: 8px; }
@@ -885,48 +909,48 @@ ul { margin: 0; padding-left: 20px; line-height: 1.7; font-size: 13px; }
 }
 .essay-upload.dragging { border-color: var(--cet-brand); outline: 2px solid var(--cet-brand); }
 .upload-intro { min-width: 0; }
-.upload-intro strong { color: var(--cet-brand-deep); font-size: 14px; }
-.upload-intro p { margin: 4px 0 0; color: var(--cet-muted); font-size: 12px; line-height: 1.5; }
+.upload-intro strong { color: var(--cet-brand-deep); font-size: 15px; }
+.upload-intro p { margin: 4px 0 0; color: var(--cet-muted); font-size: 14px; line-height: 1.5; }
 .upload-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .upload-actions button { padding: 8px 14px; }
-.import-status, .import-error, .import-files { margin: 0 0 8px; line-height: 1.55; font-size: 12px; overflow-wrap: anywhere; }
+.import-status, .import-error, .import-files { margin: 0 0 8px; line-height: 1.55; font-size: 14px; overflow-wrap: anywhere; }
 .import-status, .import-files { color: var(--cet-muted); }
 .topic-import .import-status { margin: 0; }
 .import-status strong, .import-files strong { color: var(--cet-ink); }
 .import-error { color: var(--cet-verdict-bad-fg); }
 .import-files { display: grid; gap: 3px; padding: 0; list-style: none; }
 .mode-tabs { display: inline-flex; background: var(--cet-surface-2); border-radius: 8px; padding: 3px; gap: 2px; }
-.mode-tabs button { padding: 6px 14px; font-size: 12px; border-radius: 6px; background: transparent; color: var(--cet-muted); font-weight: 500; cursor: pointer; }
+.mode-tabs button { padding: 6px 14px; font-size: 14px; border-radius: 6px; background: transparent; color: var(--cet-muted); font-weight: 500; cursor: pointer; }
 .mode-tabs button.active { background: var(--cet-card-bg); color: var(--cet-ink); box-shadow: 0 1px 3px rgba(0,0,0,.06); }
 .mode-tabs button:disabled { opacity: .5; cursor: not-allowed; }
 .topic-ai { border: 1px dashed var(--cet-card-border); border-radius: 8px; padding: 12px; margin-bottom: 10px; background: var(--cet-surface-2); }
 .picks-body { display: flex; flex-direction: column; gap: 12px; }
 .picks-section { display: flex; flex-direction: column; gap: 6px; }
 .picks-head { display: flex; align-items: baseline; gap: 8px; }
-.picks-title { color: var(--cet-ink); font-size: 13px; font-weight: 600; }
-.picks-head small { color: var(--cet-muted); font-size: 11px; }
+.picks-title { color: var(--cet-ink); font-size: 15px; font-weight: 600; }
+.picks-head small { color: var(--cet-muted); font-size: 14px; }
 .chip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
 .chip-grid.genre-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 .pick-chip { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 9px 11px; border-radius: 7px; border: 1px solid var(--cet-input-border); background: var(--cet-card-bg); color: var(--cet-ink); text-align: left; cursor: pointer; transition: border-color 120ms ease, background 120ms ease; }
-.pick-chip strong { font-size: 13px; font-weight: 600; }
-.pick-chip span { font-size: 11px; color: var(--cet-muted); line-height: 1.35; }
+.pick-chip strong { font-size: 15px; font-weight: 600; }
+.pick-chip span { font-size: 14px; color: var(--cet-muted); line-height: 1.35; }
 .pick-chip.active { border-color: var(--cet-brand); background: var(--cet-brand-tint); }
 .pick-chip.active strong { color: var(--cet-brand-deep); }
 .pick-chip:disabled { opacity: .5; cursor: not-allowed; }
 .picks-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.picks-summary-info { display: flex; gap: 16px; flex-wrap: wrap; color: var(--cet-ink); font-size: 13px; }
+.picks-summary-info { display: flex; gap: 16px; flex-wrap: wrap; color: var(--cet-ink); font-size: 15px; }
 .picks-summary-info strong { color: var(--cet-muted); font-weight: 500; margin-right: 3px; }
 .picks-summary-actions { display: flex; gap: 8px; }
-.custom-req { margin-bottom: 0; font-size: 13px; }
+.custom-req { margin-bottom: 0; font-size: 15px; }
 .ai-actions { display: flex; align-items: center; gap: 12px; }
-.btn-generate { border: 0; border-radius: 7px; padding: 8px 16px; background: var(--cet-brand-tint); color: var(--cet-brand-deep); font-weight: 600; cursor: pointer; font-size: 13px; }
+.btn-generate { border: 0; border-radius: 7px; padding: 8px 16px; background: var(--cet-brand-tint); color: var(--cet-brand-deep); font-weight: 600; cursor: pointer; font-size: 15px; }
 .btn-generate:disabled { opacity: .5; cursor: not-allowed; }
-.btn-outline { border: 1px solid var(--cet-input-border); background: transparent; border-radius: 7px; padding: 7px 14px; color: var(--cet-muted); font-weight: 500; cursor: pointer; font-size: 13px; }
+.btn-outline { border: 1px solid var(--cet-input-border); background: transparent; border-radius: 7px; padding: 7px 14px; color: var(--cet-muted); font-weight: 500; cursor: pointer; font-size: 15px; }
 .btn-outline:hover:not(:disabled) { color: var(--cet-ink); border-color: var(--cet-brand); }
 .btn-outline:disabled { opacity: .5; cursor: not-allowed; }
-.error-inline { color: var(--cet-verdict-bad-fg); font-size: 12px; }
+.error-inline { color: var(--cet-verdict-bad-fg); font-size: 14px; }
 .radar-block { margin-top: 12px; padding: 12px 0; }
-.radar-block h3 { margin: 0 0 8px; font-size: 13px; }
+.radar-block h3 { margin: 0 0 8px; font-size: 15px; }
 .radar { display: block; margin: 0 auto; max-width: 320px; width: 100%; height: auto; }
 .radar-grid { fill: none; stroke: var(--cet-card-border); stroke-width: 1; }
 .radar-axis { stroke: var(--cet-card-border); stroke-width: 1; }

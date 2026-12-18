@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from backend.agent.openai_compat import chat_completion_controls
 from backend.config import settings
+from backend.rag import retrieve
 from backend.reading.schemas import (
     GeneratedReadingExercise,
     ReadingLevel,
@@ -431,6 +432,8 @@ async def generate_reading_exercise(
     # The chat prompt's answer-reveal policy must not suppress the private answer key.
     system = "You author original CET reading exercises for a backend service. Return the complete requested JSON, including private answers and Chinese explanations. Follow the supplied schema and source-evidence requirements."
     base_prompt = build_generation_prompt(level, exercise_type, topic_hint)
+    references = await retrieve(level, "reading", topic_hint or "", exercise_type)
+    base_prompt += references.prompt()
     if learning_context and learning_context.get("status") == "used":
         # Explicit topic/type/level outrank remembered interests. Source IDs are
         # audit metadata, not authoring material; no previous answers are supplied.
@@ -470,6 +473,7 @@ async def generate_reading_exercise(
                 if result.exercise_type != exercise_type:
                     raise ValueError("exercise_type does not match request")
                 validate_evidence(result)
+                result._references = references.evidence()
                 return result, route.model
             except (ValueError, ValidationError, json.JSONDecodeError) as exc:
                 last_error = str(exc)

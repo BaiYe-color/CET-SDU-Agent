@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import TeachingExplanation from '@/components/TeachingExplanation.vue'
+import { speakingCue } from '@/utils/speakingTeaching'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { trackLearning } from '@/utils/learningTrail'
 import { bookFromLevel } from '@/composables/vocabSession'
@@ -264,6 +264,20 @@ const streamingReply = computed(() => {
   if (!processing.value || !session.value.agentSaid) return ''
   const last = session.value.history[session.value.history.length - 1]
   return last?.role === 'assistant' ? '' : session.value.agentSaid
+})
+const turnCue = computed(() => {
+  if (mode.value === 'shadowing' || preview.value || openingPlaying.value) return ''
+  const { history, transcript } = session.value
+  const last = history.at(-1)
+  const index = history.length - (last?.role === 'assistant' ? 2 : 1)
+  const answer = history[index]
+  if (answer?.role === 'user' && answer.content === transcript) {
+    const feedback = speakingCue(answer.content, 'transcript', history[index - 1]?.content)
+    if (feedback) return feedback
+  }
+  const prompt = last?.role === 'assistant' ? last.content : history[index - 1]?.content
+  const line = (prompt || previewText.value).trim().split(/(?<=[.!?])\s+/).at(-1) || ''
+  return speakingCue(line, 'prompt')
 })
 const drawerBadge = computed(() =>
   // history 有内容且抽屉没开时展示一个圆点
@@ -581,6 +595,7 @@ onBeforeUnmount(() => {
           <span v-else-if="processing">处理中…</span>
           <span v-else>点击说话</span>
         </button>
+        <div v-if="turnCue" class="sp-turn-cue">{{ turnCue }}</div>
         <div v-if="session.errMsg" class="sp-err">{{ session.errMsg }}</div>
       </div>
 
@@ -602,10 +617,7 @@ onBeforeUnmount(() => {
           <span class="sp-drawer-count">{{ session.history.length }} 轮</span>
         </header>
         <div id="speaking-history-body" ref="historyScrollRef" class="sp-drawer-body">
-          <div v-if="!session.history.length && !streamingReply" class="sp-drawer-empty">
-            点击说话，开始对话。
-          </div>
-          <template v-else>
+          <template v-if="session.history.length || streamingReply">
             <div
               v-for="(turn, i) in session.history"
               :key="i"
@@ -613,7 +625,7 @@ onBeforeUnmount(() => {
               :class="`sp-turn-${turn.role}`"
             >
               <div class="sp-turn-label">{{ turn.role === 'user' ? '你' : partnerName }}</div>
-              <div class="sp-turn-body"><TeachingExplanation v-if="turn.role==='assistant'" :text="turn.content" question="对方最希望你回应哪个信息？" /><template v-else>{{turn.content}}</template></div>
+              <div class="sp-turn-body">{{ turn.content }}</div>
             </div>
             <div v-if="streamingReply" class="sp-turn sp-turn-assistant sp-turn-streaming">
               <div class="sp-turn-label">{{ partnerName }}</div>
@@ -865,6 +877,13 @@ onBeforeUnmount(() => {
 @keyframes sp-pulse {
   0%, 100% { box-shadow: 0 2px 12px rgba(200, 95, 95, 0.35); }
   50%      { box-shadow: 0 2px 20px rgba(200, 95, 95, 0.6); }
+}
+.sp-turn-cue {
+  padding: 0 8px 4px;
+  color: var(--cet-ink);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 .sp-err {
   padding: 6px 12px;
@@ -1133,7 +1152,7 @@ onBeforeUnmount(() => {
   #app .sp-shell .sp-mic-panel { left:auto; right:16px; padding:5px; border-radius:16px }
   #app .sp-shell .sp-mic-btn { min-height:44px; padding:8px 14px; border-radius:11px; font-size:15px; gap:7px }
   #app .sp-shell .sp-topic-picker { max-height:calc(100% - 190px); }
-  #app .sp-shell .sp-err { position:absolute; right:0; bottom:68px; width:calc(100vw - 48px); max-width:80vw }
+  #app .sp-shell .sp-err { position:absolute; right:0; bottom:calc(100% + 8px); width:calc(100vw - 48px); max-width:80vw }
   .sp-preview { bottom: 100px; max-width:calc(100% - 48px); font-size:16px }
 }
 @media (max-width:600px) {

@@ -12,7 +12,7 @@ function pitchDetector(length, sampleRate) {
   const signal = new Float32Array(size)
   const correlation = new Float32Array(maxLag + 2)
 
-  return samples => {
+  return (samples) => {
     let mean = 0
     let energy = 0
     let offset = samples.length - size * stride
@@ -43,7 +43,7 @@ function pitchDetector(length, sampleRate) {
         product += a * b
         power += a * a + b * b
       }
-      correlation[lag] = power > 0 ? 2 * product / power : 0
+      correlation[lag] = power > 0 ? (2 * product) / power : 0
     }
 
     let best = 0
@@ -55,7 +55,7 @@ function pitchDetector(length, sampleRate) {
       const center = correlation[lag]
       const right = correlation[lag + 1]
       if (center < minCorrelation || center <= left || center < right) continue
-      const shift = 0.5 * (left - right) / (left + right - 2 * center)
+      const shift = (0.5 * (left - right)) / (left + right - 2 * center)
       const score = center + 0.25 * (right - left) * shift
       if (score > best + 0.022) {
         best = score
@@ -80,66 +80,171 @@ function envelope(current, target, dt, attack, release) {
   return next < 0.0001 ? 0 : next
 }
 
+const strength = (rms) => Math.log1p(72 * Math.min(1, rms)) / Math.log(73)
+const fftSize = (rate) => Math.min(16384, Math.max(512, 2 ** Math.ceil(Math.log2(rate * 0.04))))
+
+function createFrame() {
+  return {
+    level: 0,
+    pitch: 0,
+    rms: 0,
+    db: -120,
+    bass: 0,
+    middle: 0,
+    treble: 0,
+    centroid: 0,
+    peakHz: 0,
+    bands: new Float32Array(BAND_COUNT),
+    wave: new Float32Array(WAVE_SIZE),
+    waveRate: 0
+  }
+}
+
+function clearFrame(frame) {
+  frame.level = frame.pitch = frame.rms = 0
+  frame.bass = frame.middle = frame.treble = frame.centroid = frame.peakHz = 0
+  frame.waveRate = 0
+  frame.db = -120
+  frame.bands.fill(0)
+  frame.wave.fill(0)
+  return frame
+}
+
+function decodedSpectrum(size) {
+  const real = new Float32Array(size)
+  const imag = new Float32Array(size)
+  const window = new Float32Array(size)
+  const order = new Uint16Array(size)
+  const cos = new Float32Array(size / 2)
+  const sin = new Float32Array(size / 2)
+  for (let i = 0; i < size; i++) {
+    const angle = (2 * Math.PI * i) / size
+    window[i] = 0.42 - 0.5 * Math.cos(angle) + 0.08 * Math.cos(2 * angle)
+    order[i] = (order[i >> 1] >> 1) | ((i & 1) * (size / 2))
+    if (i < size / 2) {
+      cos[i] = Math.cos(angle)
+      sin[i] = -Math.sin(angle)
+    }
+  }
+  return (samples, power) => {
+    imag.fill(0)
+    for (let i = 0; i < size; i++) real[order[i]] = window[i] * samples[i]
+    for (let step = 1; step < size; step *= 2) {
+      const stride = size / (2 * step)
+      for (let start = 0; start < size; start += 2 * step) {
+        for (let i = start, k = 0; i < start + step; i++, k += stride) {
+          const j = i + step
+          const r = cos[k] * real[j] - sin[k] * imag[j]
+          const v = sin[k] * real[j] + cos[k] * imag[j]
+          real[j] = real[i] - r
+          imag[j] = imag[i] - v
+          real[i] += r
+          imag[i] += v
+        }
+      }
+    }
+    for (let i = 0; i < power.length; i++) power[i] = real[i] ** 2 + imag[i] ** 2
+  }
+}
+
 function createReader(analyser, sampleRate) {
-  const samples = new Float32Array(analyser.fftSize)
-  const spectrum = new Float32Array(analyser.frequencyBinCount)
-  const measurePitch = pitchDetector(samples.length, sampleRate)
-  const edges = new Uint16Array(BAND_COUNT + 1)
-  const top = Math.min(11000, sampleRate / 2)
-  for (let i = 0; i <= BAND_COUNT; i++) {
-    const hz = 360 * ((top + 300) / 360) ** (i / BAND_COUNT) - 300
-    edges[i] = Math.round(hz * samples.length / sampleRate)
+  const size = analyser.fftSize
+  const samples = new Float32Array(size)
+  const spectrum = new Float32Array(size / 2)
+  const fallback = analyser.getFloatFrequencyData ? null : decodedSpectrum(size)
+  const measurePitch = pitchDetector(size, sampleRate)
+  const width = sampleRate / size
+  const firstBin = Math.max(1, Math.round(25 / width))
+  const edges = new Uint8Array(spectrum.length)
+  const weights = new Float32Array(BAND_COUNT)
+  const scale = BAND_COUNT / Math.log((Math.min(11000, sampleRate / 2) + 300) / 325)
+  for (let i = firstBin; i < spectrum.length; i++) {
+    const band = Math.floor(scale * Math.log((i * width + 300) / 325))
+    edges[i] = Math.min(BAND_COUNT - 1, Math.max(0, band))
   }
 
-  const waveStride = Math.max(1, Math.round(sampleRate / 16000))
-  const windowSize = Math.min(samples.length, Math.round(sampleRate * 0.02))
-  let floor = 0.0012
+  const windowSize = Math.min(size, Math.round(sampleRate * 0.025))
+  let floor = 0.0005
 
-  return (frame, dt) => {
+  return (frame, dt, gain = 1) => {
     analyser.getFloatTimeDomainData(samples)
-
+    clearFrame(frame)
     let mean = 0
     let power = 0
-    for (let i = samples.length - windowSize; i < samples.length; i++) {
+    for (let i = size - windowSize; i < size; i++) {
       mean += samples[i]
       power += samples[i] * samples[i]
     }
     mean /= windowSize
-    const rms = Math.sqrt(Math.max(0, power / windowSize - mean * mean)) || 0
-    const pitch = rms > floor * 1.4 ? measurePitch(samples) : 0
-    if (!pitch) {
-      const background = Math.min(0.02, Math.max(0.00065, rms))
-      floor = envelope(floor, background, dt, 0.55, 0.12)
-    }
-    const gate = Math.min(1, Math.max(0, (rms / floor - 1.4) / 1.6))
-    const volume = Math.log1p(110 * rms) / Math.log(34)
-    frame.level = envelope(frame.level, gate * Math.min(1, volume), dt, 0.007, 0.065)
-    const voiced = gate > 0.1 ? pitch : 0
-    frame.pitch = voiced && Math.abs(voiced - frame.pitch) < voiced * 0.15
-      ? envelope(frame.pitch, voiced, dt, 0.024, 0.024)
-      : voiced
-
-    if (gate) analyser.getFloatFrequencyData(spectrum)
-    for (let i = 0; i < BAND_COUNT; i++) {
-      let energy = 0
-      if (gate) {
-        for (let bin = edges[i]; bin < edges[i + 1]; bin++) {
-          if (Number.isFinite(spectrum[bin])) energy += 10 ** (spectrum[bin] / 10)
-        }
-      }
-      const amplitude = Math.sqrt(energy)
-      const target = gate * Math.min(1, Math.log1p(100 * amplitude) / Math.log(26))
-      frame.bands[i] = envelope(frame.bands[i], target, dt, 0.008, 0.055)
-    }
-
-    if (!gate) {
-      frame.wave.fill(0)
+    const rms = gain * Math.sqrt(Math.max(0, power / windowSize - mean * mean)) || 0
+    frame.rms = rms
+    frame.db = 20 * Math.log10(Math.max(0.000001, rms))
+    if (rms < 0.0003) {
+      floor = envelope(floor, 0.00035, dt, 0.08, 0.08)
       return rms > 1e-7
     }
-    const latest = samples.length - WAVE_SIZE * waveStride
+
+    if (fallback) fallback(samples, spectrum)
+    else {
+      analyser.getFloatFrequencyData(spectrum)
+      for (let i = 0; i < spectrum.length; i++) {
+        spectrum[i] = Number.isFinite(spectrum[i]) ? 10 ** (spectrum[i] / 10) : 0
+      }
+    }
+    weights.fill(0)
+    let strongest = firstBin
+    let total = 0
+    let weighted = 0
+    let bass = 0
+    let middle = 0
+    let treble = 0
+    for (let i = firstBin; i < spectrum.length; i++) {
+      const value = spectrum[i]
+      const hz = i * width
+      if (value > spectrum[strongest]) strongest = i
+      if (hz < 250) bass += value
+      else if (hz < 2500) middle += value
+      else treble += value
+      weights[edges[i]] += value
+      weighted += hz * value
+      total += value
+    }
+
+    const pitch = bass + middle > total * 0.002 ? measurePitch(samples) : 0
+    const tonal = pitch > 0 || (total > 0 && spectrum[strongest] > 0.09 * total)
+    if (!tonal) floor = envelope(floor, Math.min(0.005, rms), dt, 1.15, 0.08)
+    const threshold = tonal ? 0.0003 : floor * 1.4
+    const gate = Math.min(1, Math.max(0, rms / threshold - 1))
+    if (!gate) return true
+
+    frame.level = gate * strength(rms)
+    frame.pitch = pitch
+    if (total > 0) {
+      const norm = frame.level / Math.sqrt(total)
+      frame.bass = norm * Math.sqrt(bass)
+      frame.middle = norm * Math.sqrt(middle)
+      frame.treble = norm * Math.sqrt(treble)
+      frame.centroid = weighted / total
+      const left = Math.log(spectrum[strongest - 1] || 1e-30)
+      const center = Math.log(spectrum[strongest])
+      const right = Math.log(spectrum[strongest + 1] || 1e-30)
+      const offset = (0.5 * (left - right)) / (left - 2 * center + right) || 0
+      frame.peakHz = (strongest + Math.max(-0.5, Math.min(0.5, offset))) * width
+      for (let i = 0; i < BAND_COUNT; i++) {
+        frame.bands[i] = norm * Math.sqrt(weights[i])
+      }
+    }
+
+    const frequency = pitch || frame.peakHz || MIN_PITCH
+    const waveStride = Math.min(
+      Math.floor(size / WAVE_SIZE),
+      Math.ceil(sampleRate / ((WAVE_SIZE - 2) * frequency))
+    )
+    frame.waveRate = sampleRate / waveStride
+    const latest = size - WAVE_SIZE * waveStride
     let start = latest
-    if (voiced) {
-      const earliest = Math.max(0, latest - Math.round(sampleRate / voiced))
+    if (pitch) {
+      const earliest = Math.max(0, latest - Math.round(sampleRate / pitch))
       for (let i = latest - 1; i >= earliest; i--) {
         if (samples[i] > samples[start]) start = i
       }
@@ -147,34 +252,62 @@ function createReader(analyser, sampleRate) {
     for (let i = 0; i < WAVE_SIZE; i++) {
       let value = 0
       for (let j = 0; j < waveStride; j++) value += samples[start++]
-      frame.wave[i] = Math.max(-1, Math.min(1, (value / waveStride - mean) * gate))
+      frame.wave[i] = Math.max(-1, Math.min(1, (value / waveStride - mean) * gate * gain))
     }
-    return rms > 1e-7
+    return true
+  }
+}
+
+function analyseSource(source, context) {
+  const analyser = context.createAnalyser()
+  analyser.fftSize = fftSize(context.sampleRate)
+  analyser.smoothingTimeConstant = 0
+  source.connect(analyser)
+  return createReader(analyser, context.sampleRate)
+}
+
+function disconnectSource(source) {
+  try {
+    source?.disconnect()
+  } catch {
+    return
+  }
+}
+
+function resumeContext(context) {
+  try {
+    context.resume?.()?.catch(() => {})
+  } catch {
+    return
   }
 }
 
 export function createVoiceContext() {
-  const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext
+  const Context =
+    typeof AudioContext !== 'undefined'
+      ? AudioContext
+      : typeof window !== 'undefined' && window.webkitAudioContext
   if (!Context) return null
-  let context
   try {
-    context = new Context()
-    context.resume?.()?.catch(() => {})
+    const context = new Context()
+    resumeContext(context)
+    return context
   } catch {
-    if (!context) return null
+    return null
   }
-  return context
 }
 
 export function closeVoiceContext(context) {
   try {
     if (context && context.state !== 'closed') context.close()?.catch(() => {})
-  } catch {}
+  } catch {
+    return
+  }
 }
 
 export function createVoiceSignal(stream, context = createVoiceContext()) {
-  const frame = { level: 0, pitch: 0, bands: new Float32Array(BAND_COUNT), wave: new Float32Array(WAVE_SIZE) }
-  let track, source, filter, analyser, analyse
+  const frame = createFrame()
+  let track, source, analyse
   let terminal = null
   let lastRead = -Infinity
   let lastInput = null
@@ -182,10 +315,7 @@ export function createVoiceSignal(stream, context = createVoiceContext()) {
   function silence() {
     lastRead = -Infinity
     lastInput = null
-    frame.level = frame.pitch = 0
-    frame.bands.fill(0)
-    frame.wave.fill(0)
-    return frame
+    return clearFrame(frame)
   }
 
   function release(status) {
@@ -193,11 +323,9 @@ export function createVoiceSignal(stream, context = createVoiceContext()) {
     terminal = status
     stream?.removeEventListener?.('inactive', dispose)
     track?.removeEventListener?.('ended', dispose)
-    for (const node of [source, filter, analyser]) {
-      try { node?.disconnect() } catch {}
-    }
+    disconnectSource(source)
     closeVoiceContext(context)
-    context = track = source = filter = analyser = analyse = stream = null
+    context = track = source = analyse = stream = null
     silence()
   }
 
@@ -242,32 +370,23 @@ export function createVoiceSignal(stream, context = createVoiceContext()) {
     dispose,
     get status() {
       const state = status()
-      return state === 'live' && lastInput !== null && lastRead - lastInput >= 1500 ? 'muted' : state
+      return state === 'live' && lastInput !== null && lastRead - lastInput >= 1500
+        ? 'muted'
+        : state
     }
   }
 
   try {
-    track = stream?.getAudioTracks().reduce((first, item) =>
-      !first || item.id < first.id ? item : first, null)
+    track = stream
+      ?.getAudioTracks()
+      .reduce((first, item) => (!first || item.id < first.id ? item : first), null)
     if (stream?.active === false || track?.readyState === 'ended') {
       dispose()
     } else if (!context || !track) {
       release('unavailable')
     } else {
       source = context.createMediaStreamSource(stream)
-      analyser = context.createAnalyser()
-      analyser.fftSize = Math.max(512, 2 ** Math.ceil(Math.log2(context.sampleRate * 0.04)))
-      analyser.smoothingTimeConstant = 0
-      if (context.createBiquadFilter) {
-        filter = context.createBiquadFilter()
-        filter.type = 'highpass'
-        filter.frequency.value = 65
-        filter.Q.value = -3
-        source.connect(filter)
-      }
-      const input = filter ?? source
-      input.connect(analyser)
-      analyse = createReader(analyser, context.sampleRate)
+      analyse = analyseSource(source, context)
       stream.addEventListener?.('inactive', dispose)
       track.addEventListener?.('ended', dispose)
     }
@@ -275,4 +394,55 @@ export function createVoiceSignal(stream, context = createVoiceContext()) {
     release('unavailable')
   }
   return signal
+}
+
+function pcmReader(audio, media) {
+  const rate = audio.sampleRate
+  const size = fftSize(rate)
+  const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i))
+  return createReader(
+    {
+      fftSize: size,
+      getFloatTimeDomainData(samples) {
+        const end = Math.min(audio.length, Math.round(media.currentTime * rate))
+        const speed = media.preservesPitch === false ? media.playbackRate : 1
+        samples.fill(0)
+        for (const channel of channels) {
+          for (let i = Math.max(0, size - Math.floor(end / speed)); i < size; i++) {
+            const position = end - (size - i) * speed
+            const index = Math.floor(position)
+            const value = channel[index] || 0
+            const delta = (channel[index + 1] ?? value) - value
+            samples[i] += (value + (position - index) * delta) / channels.length
+          }
+        }
+      }
+    },
+    rate
+  )
+}
+
+export async function measurePitchTrack(audio, signal) {
+  const clock = { currentTime: 0 }
+  const read = pcmReader(audio, clock)
+  const frame = createFrame()
+  const step = Math.max(0.012, audio.duration / 1500)
+  const points = []
+  let boundary = performance.now() + 4
+  for (let i = 1; i <= Math.ceil(audio.duration / step); i++) {
+    if (signal.aborted) return []
+    clock.currentTime = Math.min(i * step, audio.duration)
+    read(frame, step)
+    points.push({ time: clock.currentTime, pitch: frame.pitch, rms: frame.rms })
+    if (performance.now() >= boundary) {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      boundary = performance.now() + 4
+    }
+  }
+  return points.map((point, i) => {
+    if (!point.pitch) return point
+    const near = (other) => other?.pitch && Math.abs(Math.log2(point.pitch / other.pitch)) < 0.32
+    if (near(points[i - 1]) || near(points[i + 1])) return point
+    return { ...point, pitch: 0 }
+  })
 }

@@ -197,7 +197,7 @@ html[data-rhine] #app .cosmos .core {
 html[data-rhine] #app .cosmos :is(header span, .line span, .tips, .origin, .reference, .list small) {
   color: var(--rl-muted) !important;
 }
-html[data-rhine] #app .cosmos :is(.line b, .quote strong, .reference span, .eyebrow, .sourcepara b, mark strong, .art-link) {
+html[data-rhine] #app .cosmos :is(.line b, .quote strong, .reference span, .eyebrow, .sourcepara b, mark strong) {
   color: var(--rl-link) !important;
 }
 html[data-rhine] #app .cosmos :is(.note, .quote, .question, .sourcepara, h1, h2) {
@@ -426,6 +426,28 @@ html[data-rhine] #app .letter-page :is(.segments span:nth-child(1), .time-row:nt
 html[data-rhine] #app .letter-page :is(.segments span:nth-child(2), .time-row:nth-of-type(3)) { --tone: var(--rl-gold); }
 html[data-rhine] #app .letter-page :is(.segments span:nth-child(3), .time-row:nth-of-type(4)) { --tone: var(--rl-teal); }
 html[data-rhine] #app .letter-page :is(.segments span:nth-child(4), .time-row:nth-of-type(5)) { --tone: var(--rl-strong-line); }
+
+html[data-rhine] #app :is(.progress-page .prediction, .cosmos .origin) .art-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  max-width: 100%;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--rl-line);
+  border-radius: 2px;
+  background: var(--rl-raised);
+  color: var(--rl-text);
+  font: 600 14px/1.5 var(--rl-sans);
+  text-align: center;
+  text-decoration: none;
+}
+html[data-rhine] #app :is(.progress-page .prediction, .cosmos .origin) a.art-link:is(:hover, :focus-visible) {
+  border-color: var(--rl-orange);
+  outline: 1px solid var(--rl-orange);
+  outline-offset: -1px;
+}
 
 /* Shared states across the instruments */
 html[data-rhine] #app .sp-shell .sp-tab.active,

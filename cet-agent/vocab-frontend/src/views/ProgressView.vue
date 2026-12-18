@@ -6,8 +6,7 @@ import { bookFromLevel, currentBook, type Book } from '@/composables/vocabSessio
 import TopNav from '@/components/TopNav.vue'
 import ProgressOrbit from '@/components/ProgressOrbit.vue'
 import ScorePredictionCard from '@/components/ScorePredictionCard.vue'
-import { dueNotes, readJourney, solvedCount } from '@/games/fogHarbor/journey'
-import { chapterCount } from '@/games/fogHarbor/missions'
+import { readJourney } from '@/games/fogHarbor/journey'
 import { library } from '@/games/collection/catalog'
 import { libraryProgress } from '@/games/collection/progress'
 import { buildOrbitMetrics, ORBIT_SESSION_LIMIT, type OrbitSessionData } from '@/components/progressOrbitMetrics'
@@ -136,10 +135,10 @@ async function refetchAll() {
       speaking: speaking.status === 'fulfilled' ? speaking.value : null,
     }
     if ([s, t, ls, act, strug, sess, writing, listening, speaking].some(result => result.status === 'rejected')) {
-      fetchError.value = '部分记录暂时无法载入，请点击刷新重试。'
+      fetchError.value = '部分记录未加载，请刷新重试。'
     }
   } catch (e) {
-    if (request === refreshRequest) fetchError.value = '记录载入失败，请点击刷新重试。'
+    if (request === refreshRequest) fetchError.value = '记录加载失败，请刷新重试。'
   } finally {
     if (request === refreshRequest) loading.value = false
   }
@@ -155,7 +154,7 @@ async function setActivityRange(n: 7 | 30) {
     const result = await fetchActivity(n, book.value)
     if (request === activityRequest) { activity.value = result; activityReady.value = true }
   } catch (e) {
-    if (request === activityRequest) fetchError.value = '复习趋势暂时无法载入，请点击刷新重试。'
+    if (request === activityRequest) fetchError.value = '复习趋势未加载，请刷新重试。'
   }
 }
 
@@ -168,7 +167,7 @@ async function setSessionModule(m: 'all' | PracticeSessionDto['module']) {
     const result = await fetchSessions(m === 'all' ? undefined : m, 10, book.value)
     if (request === sessionRequest) sessions.value = result
   } catch (e) {
-    if (request === sessionRequest) fetchError.value = '近期练习暂时无法载入，请点击刷新重试。'
+    if (request === sessionRequest) fetchError.value = '近期练习未加载，请刷新重试。'
   }
 }
 
@@ -345,17 +344,25 @@ function askAgent(list_no: number) {
     <main class="progress-page">
       <LearningDesk :key="book" :level="book" @fallback="loadDetails" @refresh="detailsLoaded && refetchAll()">
         <section v-if="adventures.recent || harbor" class="lr-panel">
-          <h3>继续游戏</h3>
-          <a v-if="adventures.recent" class="harbor-progress" :href="`${appBase}#/games/${adventures.recent.game.id}`">
-            <strong>故事游戏厅 · {{ adventures.passed }} 关</strong>
-            <span>纪念章 {{ adventures.finished }}/{{ library.length }} · {{ adventures.recent.game.title }}</span>
-            <strong>{{ adventures.recent.run?.ending ? '回顾故事' : '继续游戏' }} →</strong>
-          </a>
-          <a v-if="harbor" class="harbor-progress" :href="`${appBase}#/games/harbor`">
-            <strong>雾港音乐节 · 第 {{ harbor.round }} 轮</strong>
-            <span>行李侦探 {{ solvedCount(harbor.trails[0]) }}/{{ chapterCount }} · 神秘电台 {{ solvedCount(harbor.trails[1]) }}/{{ chapterCount }} · 词簿 {{ harbor.notes.length }} 词 · 可回顾 {{ dueNotes(harbor.notes).length }} 词</span>
-            <strong>继续游戏 →</strong>
-          </a>
+          <div class="lr-row"><h3>游戏进度</h3></div>
+          <div v-if="adventures.recent" class="lr-row lr-entry">
+            <div class="lr-slot">
+              <strong>{{ adventures.recent.game.title }}</strong>
+              <span v-if="adventures.recent.run && !adventures.recent.run.ending" class="lr-note"> · 第 {{ adventures.recent.run.current + 1 }} 关</span>
+            </div>
+            <a class="harbor-progress" :href="`${appBase}#/games/${adventures.recent.game.id}`"
+               :aria-label="(adventures.recent.run?.ending ? '回顾故事' : '继续游戏') + ' · ' + adventures.recent.game.title">
+              {{ adventures.recent.run?.ending ? '回顾故事' : '继续游戏' }}
+            </a>
+          </div>
+          <div v-if="harbor" class="lr-row lr-entry">
+            <div class="lr-slot">
+              <strong>雾港音乐节</strong>
+              <span class="lr-note"> · 第 {{ harbor.round }} 轮</span>
+            </div>
+            <a class="harbor-progress" :href="`${appBase}#/games/harbor`"
+               :aria-label="harbor.page === 'final' ? '回顾演出 · 雾港音乐节' : '继续游戏 · 雾港音乐节'">{{ harbor.page === 'final' ? '回顾演出' : '继续游戏' }}</a>
+          </div>
         </section>
       </LearningDesk>
       <div class="lr-archive-head">
@@ -379,8 +386,7 @@ function askAgent(list_no: number) {
 
     </details>
     <details class="lr-archive" @toggle="loadDetails">
-      <summary>词汇详情 · 今日队列、热力图与学习书架</summary>
-      <p class="lr-note">词书记录包含手动标记。掌握标记含手动认识，或复习至少 2 次且遗忘率不超过 20% 的词。跨日保持情况请查看能力画像。</p>
+      <summary>词汇与练习记录</summary>
     <section class="kpi-row">
       <div class="kpi" v-for="k in kpiCards" :key="k.label">
         <div class="kpi-value">{{ k.value }}</div>
@@ -482,7 +488,7 @@ function askAgent(list_no: number) {
 
     <section class="card">
       <div class="card-head">
-        <h2>书架记录 · 最近 10 条练习</h2>
+        <h2>最近 10 条练习</h2>
         <div class="mod-tabs">
           <button v-for="m in [{ id: 'all', label: '全部' }, { id: 'writing', label: '作文' }, { id: 'listening', label: '听力' }, { id: 'reading', label: '阅读' }, { id: 'speaking', label: '口语' }] as const"
                   :key="m.id"
@@ -529,7 +535,6 @@ function askAgent(list_no: number) {
     <section class="card">
       <div class="card-head">
         <h2>今日队列</h2>
-        <span class="card-sub" v-if="today">共 {{ today.lists.length }} 个 list</span>
       </div>
       <div v-if="today && today.lists.length" class="chip-row">
         <button
@@ -538,7 +543,7 @@ function askAgent(list_no: number) {
           class="chip"
           :class="{ 'chip-new': l.hit_reason === 'new' }"
           @click="jumpToList(l.list_no)"
-          :title="`点击进入 List ${l.list_no}`"
+          :title="`复习 List ${l.list_no}`"
         >
           <span class="chip-title">L{{ l.list_no }}</span>
           <span class="chip-reason">{{ l.hit_reason === 'new' ? '未学' : `阶段 ${l.ebbinghaus_stage}` }}</span>
@@ -551,9 +556,6 @@ function askAgent(list_no: number) {
     <section id="progress-heatmap" class="card" tabindex="-1">
       <div class="card-head">
         <h2>记忆热力图</h2>
-        <span class="card-sub" v-if="lists.length">
-          共 {{ lists.length }} 个 list
-        </span>
       </div>
       <div class="legend">
         <span v-for="(c, i) in STAGE_COLORS" :key="i" class="legend-item">
@@ -592,7 +594,7 @@ function askAgent(list_no: number) {
           <span class="weak-cell">{{ l.last_review_date ?? '—' }}</span>
           <div class="weak-actions">
             <button class="weak-cta" @click="jumpToList(l.list_no)">去复习</button>
-            <button class="weak-cta weak-cta-ghost" @click="askAgent(l.list_no)" title="跳到对话页，让 agent 讲这个 list 里的错词">问 agent</button>
+            <button class="weak-cta weak-cta-ghost" @click="askAgent(l.list_no)" title="讲解这组错词">问 AI</button>
           </div>
         </div>
       </div>
@@ -672,20 +674,6 @@ function askAgent(list_no: number) {
 .refresh-btn:hover { border-color: var(--cet-brand); color: var(--cet-brand); }
 .refresh-btn:disabled { opacity: 0.5; cursor: default; }
 
-.harbor-progress {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 22px;
-  margin-bottom: 24px;
-  padding: 16px 20px;
-  background: var(--cet-brand-tint);
-  color: var(--cet-brand-deep);
-  border-radius: 16px;
-  text-decoration: none;
-}
-.harbor-progress span { flex: 1 1 260px; }
-.harbor-progress:hover strong:last-child { text-decoration: underline; }
 .kpi-row {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

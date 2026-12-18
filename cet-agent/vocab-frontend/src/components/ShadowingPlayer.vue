@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { speakingCue } from '@/utils/speakingTeaching'
 import { trackLearning } from '@/utils/learningTrail'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { usePronunciationRecorder } from '@/composables/usePronunciationRecorder'
@@ -39,6 +40,11 @@ const problem = ref('')
 const notice = ref('')
 const recordings = ref<Record<string, string>>({})
 const recordedUrl = computed(() => recordings.value[selectedId.value])
+const lineCue = computed(() => {
+  if (subtitle.value === 'off' || !currentCue.value) return ''
+  return speakingCue(currentCue.value.english, recordedUrl.value ? 'recording' : 'prompt',
+    props.clip.cues[cueIndex.value - 1]?.english)
+})
 const subtitleList = ref<HTMLOListElement | null>(null)
 let videoRequest = 0
 let audioRequest = 0
@@ -55,7 +61,7 @@ const recorder = usePronunciationRecorder((blob) => {
     material_id: props.clip.id, index, total: props.clip.cues.length, mode: 'recording',
   })
   recordingCueId = ''
-  notice.value = '录音已就绪，可以对照原声回听。'
+  notice.value = '录音已就绪。'
 }, {
   audioConstraints: { echoCancellation: { ideal: true }, noiseSuppression: { ideal: true }, autoGainControl: { ideal: true } },
   messages: {
@@ -82,7 +88,7 @@ const actionHint = computed(() => {
   if (playback.value?.kind === 'full') return '正在播放完整片段'
   if (playback.value?.kind === 'loop') return '正在循环本句'
   if (playback.value) return '正在听原声'
-  return notice.value || '听完一句，跟读后再练下一句。'
+  return notice.value
 })
 
 function timeLabel(ms: number) {
@@ -194,7 +200,7 @@ function checkTime() {
     }
     stopVideo()
     seekPlayer(player, intent.cue.endMs)
-    notice.value = '这句播放完了。可以跟读、录音或听下一句。'
+    notice.value = '本句播放结束。'
     if (intent.compare) void playOwn()
     return
   }
@@ -225,7 +231,7 @@ function onVideoEnd() {
   const intent = playback.value
   stopVideo()
   resumeAt.value = null
-  notice.value = '播放结束。点一句台词即可继续练习。'
+  notice.value = '播放结束。'
   if (intent?.kind === 'line' && intent.compare) void playOwn()
 }
 
@@ -464,7 +470,7 @@ onBeforeUnmount(() => {
         <div class="shadow-exercise-heading">
           <div>
             <h2 id="shadow-focus-title">跟读本句</h2>
-            <p class="shadow-status" role="status">{{ actionHint }}</p>
+            <p v-if="actionHint" class="shadow-status" role="status">{{ actionHint }}</p>
           </div>
           <button type="button" class="shadow-control shadow-review" :aria-pressed="reviewMarked" @click="toggleReview">
             {{ reviewMarked ? '已标记再练' : '标记再练' }}
@@ -472,6 +478,7 @@ onBeforeUnmount(() => {
         </div>
         <p v-if="subtitle !== 'off'" class="shadow-target" lang="en">{{ currentCue.english }}</p>
         <p v-if="subtitle === 'both'" class="shadow-translation">{{ currentCue.chinese }}</p>
+        <p v-if="lineCue" class="shadow-tip">{{ lineCue }}</p>
         <p v-if="subtitle !== 'off' && currentCue.tip" class="shadow-tip">{{ currentCue.tip }}</p>
         <div class="shadow-actions" aria-label="台词播放">
           <button class="shadow-control" type="button" :disabled="cueIndex === 0 || micBusy || !ready" @click="nextLine(-1)">上一句</button>
@@ -496,7 +503,6 @@ onBeforeUnmount(() => {
             @click="playComparison">原声 → 我的录音</button>
         </div>
         <p v-if="recorder.error.value" class="shadow-status shadow-error" role="alert">{{ recorder.error.value }}</p>
-        <p class="shadow-privacy">录音仅供当前片段回听，续练位置和标记保存在此浏览器。</p>
         <audio ref="audio" preload="none" @ended="stopAudio" />
       </section>
     </div>

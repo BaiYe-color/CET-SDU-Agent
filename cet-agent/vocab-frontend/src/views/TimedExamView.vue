@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import RetrievalSources from '@/components/RetrievalSources.vue'
 import ExamReview from '@/components/ExamReview.vue'
+import ExamHighlighter from '@/components/ExamHighlighter.vue'
 import ExamReadingPaper from '@/components/ExamReadingPaper.vue'
 import TeachingExplanation from '@/components/TeachingExplanation.vue'
 import { activeMethod } from '@/composables/teaching'
@@ -37,6 +39,7 @@ let revision = 0
 let polling = false
 let poolRequest = 0
 const exam = ref<TimedExam | null>(null)
+const examSurface = ref<HTMLElement | null>(null)
 const pool = ref<TimedExamPoolStatus | null>(null)
 const loading = ref(false)
 const startLoading = ref(false)
@@ -131,20 +134,20 @@ function softTime(value: number) {
 
 const timeHint = computed(() => {
   const left = moduleRemaining.value
-  if (phase.value === 'completed') return '这次练习已完成，休息一下吧。'
+  if (phase.value === 'completed') return ''
   if (left === 0) return '这一阶段已结束，正在同步答卷。'
-  if (phase.value === 'transition') return '休息片刻，准备好也可以直接开始。'
-  if (phase.value === 'writing' && left <= 60) return '作文即将自动提交，可以检查一下最后一句。'
-  if (phase.value === 'writing' && left <= 300) return '还有几分钟，可以慢慢收尾，看看拼写和段落。'
-  if (phase.value === 'listening' && left <= 60) return '听力快结束了，可以看看有没有漏选。'
+  if (phase.value === 'transition') return ''
+  if (phase.value === 'writing' && left <= 60) return '作文即将自动提交。'
+  if (phase.value === 'writing' && left <= 300) return '作文剩余不足 5 分钟。'
+  if (phase.value === 'listening' && left <= 60) return '听力即将结束。'
   if (phase.value !== 'reading') return ''
-  if (left <= 300) return '整场进入最后五分钟，可以留一点时间检查，系统会自动交卷。'
+  if (left <= 300) return '最后 5 分钟，到时自动交卷。'
   const remaining = partRemaining(activePart.value)
-  if (remaining <= 0) return '这部分已用完建议时间，仍可以继续作答，按自己的节奏来。'
-  if (remaining <= 90) return '这部分的建议时间快到了，可以看看还有几题。'
+  if (remaining <= 0) return '本部分已超建议用时，仍可作答。'
+  if (remaining <= 90) return '本部分建议用时即将结束。'
   if (focus.value === 'translation') return ''
-  if (questionRemaining.value <= 0) return '这题多花了一点时间，想继续思考或稍后再回来都可以。'
-  if (questionRemaining.value <= 15) return '这题的建议时间快到了，暂时没思路也可以先往下做。'
+  if (questionRemaining.value <= 0) return '本题已超建议用时。'
+  if (questionRemaining.value <= 15) return '本题建议用时即将结束。'
   return ''
 })
 
@@ -277,7 +280,7 @@ function stopPoolPolling() {
 async function createPaper() {
   if (loading.value || exam.value || restoring.value) return
   if (!paperReady.value && !(source.value === 'ai' && currentPool.value?.last_error && pool.value?.generation_enabled)) {
-    ElMessage.info('当前没有可直接领取的整套试卷，无需停留等待。')
+    ElMessage.info('暂无可领取的试卷。')
     return
   }
   loading.value = true
@@ -636,7 +639,7 @@ onBeforeUnmount(() => {
     <header class="exam-hero">
       <div>
         <h1>{{ level === 'cet4' ? '四级' : '六级' }}限时模考</h1>
-        <p>{{ exam?.paper?.title || levelLock || '作文、听力、阅读与翻译，一次完整练习。' }}</p>
+        <p v-if="exam?.paper?.title || levelLock">{{ exam?.paper?.title || levelLock }}</p>
       </div>
       <button v-if="exam" :disabled="startLoading || submitting" class="ghost-btn" type="button" @click="abandonAndRestart">{{ exam.status === 'running' ? '退出本场' : '重新选卷' }}</button>
     </header>
@@ -650,10 +653,7 @@ onBeforeUnmount(() => {
       </template>
       <template v-else>
         <div class="paper-head">
-          <div>
-            <h2>选择试卷</h2>
-            <p>点击开始考试后才会计时</p>
-          </div>
+          <h2>选择试卷</h2>
           <div class="source-switch" role="group" aria-label="试卷来源">
             <button :aria-pressed="source === 'real'" :disabled="loading" @click="switchSource('real')">历年真题</button>
             <button :aria-pressed="source === 'ai'" :disabled="loading" @click="switchSource('ai')">AI 生成</button>
@@ -677,7 +677,7 @@ onBeforeUnmount(() => {
               </button>
             </div>
           </div>
-          <p v-if="!papers.length">本地暂时没有这个级别的真题，可切换到 AI 生成。</p>
+          <p v-if="!papers.length">该级别暂无真题。</p>
           <div v-else class="paper-footer">
             <span>已选 {{ selectedPaper?.title || '暂无可用试卷' }}</span>
             <button class="primary-btn" :disabled="loading || !paperReady" @click="createPaper">
@@ -690,9 +690,9 @@ onBeforeUnmount(() => {
           <h3>AI 生成模拟卷</h3>
           <p class="pool-state" :class="currentPool?.status" role="status">
             <template v-if="paperReady">整套试题与听力已就绪。</template>
-            <template v-else-if="!pool?.generation_enabled">AI 出题或语音服务暂不可用，历年真题仍可直接练习。</template>
+            <template v-else-if="!pool?.generation_enabled">AI 出题或语音服务暂不可用。</template>
             <template v-else-if="currentPool?.status === 'empty'">{{ currentPool.last_error || '暂时没有可领取的试卷。' }}</template>
-            <template v-else>正在后台准备整套试卷，可以先去其他模块练习。</template>
+            <template v-else>正在准备试卷…</template>
           </p>
           <button v-if="paperReady || (currentPool?.status === 'empty' && pool?.generation_enabled && currentPool.last_error)"
             class="primary-btn" :disabled="loading" @click="createPaper">
@@ -712,7 +712,6 @@ onBeforeUnmount(() => {
     <main v-else-if="exam.status === 'preparing'" class="launch-card">
       <LearningModel model="stopwatch" class="exam-watch" alt="正在准备试卷" interactive :energy=".75" />
       <h2>正在准备试卷</h2>
-      <p>准备完成后即可开始考试，当前尚未计时。</p>
     </main>
 
     <main v-else-if="exam.status === 'failed'" class="launch-card error-card">
@@ -732,7 +731,7 @@ onBeforeUnmount(() => {
       </div>
       <p>作文提交后无法返回，提前交卷会相应缩短总时间。听力结束后，阅读和翻译仍有 70 分钟。</p>
       <p class="source-note">选词填空 10 分钟 · 长篇匹配 15 分钟 · 仔细阅读每篇 10 分钟 · 翻译 25 分钟</p>
-      <p v-if="exam.source === 'real'" class="source-note">真题与参考答案由瑞斯拜英语整理，套号按此版本排列。建议用时为练习安排。</p>
+      <p v-if="exam.source === 'real'" class="source-note">真题与参考答案由瑞斯拜英语整理。</p>
       <button class="primary-btn" :disabled="startLoading" @click="startExam">
         {{ startLoading ? '正在核对录音…' : '开始考试' }}
       </button>
@@ -759,15 +758,16 @@ onBeforeUnmount(() => {
         <div class="save-state" :class="saveState">
           {{ saveState === 'saving' ? '正在保存…' : saveState === 'error' ? '保存失败，将重试' : '答案已自动保存' }}
         </div>
+        <ExamHighlighter v-if="phase !== 'transition'" :exam="exam" :surface="examSurface" />
       </aside>
 
-      <main class="exam-shell">
+      <main ref="examSurface" class="exam-shell">
         <section v-if="phase === 'writing' && exam.writing" class="paper-card">
           <div class="section-heading">
             <div><span>PART I</span><h2>Writing</h2></div>
             <div class="hard-lock">到时自动提交并锁定</div>
           </div>
-          <div class="instructions">{{ exam.writing.prompt }}</div>
+          <div class="instructions" data-ink="writing">{{ exam.writing.prompt }}</div>
           <textarea v-model="writingAnswer" :disabled="submitting || moduleRemaining === 0" maxlength="20000" @input="queueSave(500)" class="answer-editor" spellcheck="true" placeholder="Write your essay here…"></textarea>
           <div class="editor-footer"><span>{{ writingAnswer.trim() ? writingAnswer.trim().split(/\s+/).length : 0 }} words</span>
             <button class="primary-btn" :disabled="confirming || submitting || moduleRemaining === 0" @click="submitWriting">
@@ -782,7 +782,7 @@ onBeforeUnmount(() => {
             <div class="hard-lock">听力结束前可修改全部答案</div>
           </div>
           <div class="audio-status" :class="{ warning: audioNeedsClick }">
-            <div><strong>{{ listeningStatus }}</strong><small>录音连续播放，可自由翻页作答。</small></div>
+            <div><strong>{{ listeningStatus }}</strong></div>
             <button v-if="audioNeedsClick" type="button" @click="syncPlayback(true)">启用音频</button>
           </div>
           <p v-if="playbackError" class="playback-error">{{ playbackError }}</p>
@@ -813,14 +813,14 @@ onBeforeUnmount(() => {
             </div>
           </template>
           <div v-else class="preview-area">
-            <div class="preview-warning">这里只能预览，不占用阅读和翻译的 70 分钟。听力录音会继续播放。</div>
             <nav class="listening-pages" aria-label="选择预览内容">
               <button v-for="(name, key) in { banked_cloze: '选词填空', paragraph_matching: '长篇匹配', careful_reading: '仔细阅读', translation: '翻译' }"
                 :key="key" :aria-pressed="key === previewPart" @click="previewPart = key">{{ name }}</button>
             </nav>
-            <ExamReadingPaper v-if="previewSection" :key="previewSection.id" :section="previewSection" :answers="{}" :disabled="true" />
+            <ExamReadingPaper v-if="previewSection" :key="previewSection.id" :section="previewSection"
+              :data-ink-section="previewSection.type" :answers="{}" :disabled="true" />
             <article v-else-if="exam.translation_preview" class="translation-preview">
-              <h3>Translation</h3><p>{{ exam.translation_preview.prompt }}</p>
+              <h3>Translation</h3><p data-ink="translation">{{ exam.translation_preview.prompt }}</p>
             </article>
           </div>
         </section>
@@ -835,7 +835,6 @@ onBeforeUnmount(() => {
         <section v-else-if="phase === 'reading' && exam.reading" class="paper-card reading-card">
           <div class="section-heading">
             <div><span>PART III & IV</span><h2>Reading & Translation</h2></div>
-            <div class="soft-timer">小题切换后暂停计时，超出建议时间仍可作答</div>
           </div>
           <div class="reading-tabs" role="group" aria-label="阅读与翻译题型">
             <button v-for="part in readingParts" :key="part.key" :class="{ active: activePart.key === part.key }"
@@ -845,19 +844,19 @@ onBeforeUnmount(() => {
           </div>
           <p v-if="moduleRemaining === 0" role="status">整场作答已结束，正在同步成绩。</p>
           <ExamReadingPaper v-else-if="activeSection" :key="activePart.key" :section="activeSection"
+            :data-ink-section="activeSection.type" :data-ink-offset="activePart.key === 'careful_two' ? 1 : 0"
             :answers="readingAnswers" :focus="focus" :disabled="moduleRemaining === 0"
             @focus-question="selectQuestion" @answer="answerReading" />
           <div v-else-if="focus === 'translation'" class="translation-work">
-            <div class="instructions">{{ exam.source === 'real' ? 'Translate the following passage from Chinese into English.' : exam.reading.translation.instruction }}</div>
-            <article class="translation-source">{{ exam.reading.translation.prompt }}</article>
+            <div class="instructions" data-ink="translation-instruction">{{ exam.source === 'real' ? 'Translate the following passage from Chinese into English.' : exam.reading.translation.instruction }}</div>
+            <article class="translation-source" data-ink="translation">{{ exam.reading.translation.prompt }}</article>
             <textarea v-model="translationAnswer" :disabled="moduleRemaining === 0" maxlength="30000" @input="queueSave(500)" class="answer-editor translation-editor" placeholder="Write your English translation here…"></textarea>
-            <div class="editor-footer">翻译建议用时 25 分钟，整场结束时自动提交。</div>
           </div>
         </section>
 
         <section v-else-if="phase === 'completed' && exam.result" class="paper-card result-card">
           <h2>考试结束，试卷已提交</h2>
-          <p>客观题按题数统计，作文与翻译单独复盘。此处不折算官方成绩。</p>
+          <p>客观题答对题数，不折算官方成绩。</p>
           <div class="result-grid">
             <div><span>听力</span><strong>{{ exam.result.listening.correct }} / {{ exam.result.listening.total }}</strong></div>
             <div><span>阅读</span><strong>{{ exam.result.reading.correct }} / {{ exam.result.reading.total }}</strong></div>
@@ -868,6 +867,7 @@ onBeforeUnmount(() => {
             :text="exam.result.listening.correct * exam.result.reading.total < exam.result.reading.correct * exam.result.listening.total
               ? '先复盘听力。重听最犹豫的那道题，记下决定答案的转折词。再对照解析，找出选项里的同义表达。'
               : '先复盘阅读。选一道犹豫过的题，把题干里的限定词与原文逐一对照。再检查干扰项有没有扩大范围。'" />
+          <RetrievalSources :items="exam.references" />
           <ExamReview :key="exam.id" :exam="exam" />
         </section>
       </main>
@@ -876,3 +876,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped src="./examDesk.css"></style>
+<style scoped>
+.exam-shell :deep(.matching-help) { display: none }
+</style>

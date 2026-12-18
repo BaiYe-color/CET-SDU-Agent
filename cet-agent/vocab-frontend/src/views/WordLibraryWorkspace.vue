@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vocabularyPrompt, vocabularyReview } from '@/utils/vocabularyTeaching'
 import { trackLearning } from '@/utils/learningTrail'
 import { bookFromLevel, type CetLevel as Level } from '@/composables/vocabSession'
 import { computed, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
@@ -128,6 +129,35 @@ const filteredStudyItems = computed(() => {
         || item.meaning.toLowerCase().includes(key))
   ))
 })
+const selectedWordKey = ref('')
+const studyCue = computed(() => {
+  const items = filteredStudyItems.value
+  const visible = (entry: DailyStudyItem) => entry.kind === 'book'
+    ? isMeaningVisible(entry.item) : revealedSavedWordIds.value.has(entry.item.id)
+  const selected = items.findIndex(entry => entry.key === selectedWordKey.value && visible(entry))
+  const index = selected >= 0 ? selected : Math.max(0, items.findIndex(entry => !visible(entry)))
+  const entry = items[index]
+  if (!entry) return
+  const word = entry.kind === 'book' ? entry.item.en : entry.item.word
+  const start = index - index % 5
+  const other = items.slice(start, start + 5).find(row => row.key !== entry.key)
+  const peer = other?.kind === 'book' ? other.item.en : other?.item.word
+  const text = visible(entry)
+    ? vocabularyReview({
+        word, index, peer, exercise: 'meaning',
+        meaning: entry.kind === 'book' ? entry.item.zh_full || entry.item.zh : entry.item.meaning,
+        example: entry.kind === 'saved' ? entry.item.example : undefined,
+      })
+    : vocabularyPrompt({ text: word, exercise: 'meaning', index, peer })
+  return text ? { key: entry.key, text } : undefined
+})
+const definitionCue = computed(() => {
+  const item = definitionWord.value
+  return item && vocabularyReview({ word: item.en, meaning: item.zh_full || item.zh, exercise: 'meaning' })
+})
+const savedCues = computed(() => filteredWords.value.map((item, index) => vocabularyReview({
+  word: item.word, meaning: item.meaning, example: item.example, index,
+})))
 const dueCount = computed(() => words.value.filter(
   (item) => new Date(item.next_due_at).getTime() <= Date.now(),
 ).length)
@@ -390,6 +420,7 @@ async function loadDayWords(day: number) {
   }
   loadingBook.value = true
   message.value = ''
+  selectedWordKey.value = ''
   const range = dayRange(day)
   const ticket = ++dayRequest
   try {
@@ -724,6 +755,7 @@ function recordSavedViewed(item: SharedSavedWord) {
 }
 
 function handleSavedStudyWordClick(item: SharedSavedWord) {
+  selectedWordKey.value = 'saved-' + item.id
   if (!revealedSavedWordIds.value.has(item.id)) recordSavedViewed(item)
 }
 
@@ -732,10 +764,12 @@ function handleBookWordRowClick(item: WordDto) {
     suppressClickId = null
     return
   }
+  selectedWordKey.value = 'book-' + item.id
   if (!isMeaningVisible(item)) recordViewed(item)
 }
 
 async function handleBookWordAction(item: WordDto) {
+  selectedWordKey.value = 'book-' + item.id
   if (!isMeaningVisible(item)) {
     recordViewed(item)
     return
@@ -766,6 +800,7 @@ async function handleBookWordAction(item: WordDto) {
 }
 
 function openDefinition(item: WordDto) {
+  selectedWordKey.value = 'book-' + item.id
   recordViewed(item)
   definitionWord.value = item
 }
@@ -842,10 +877,10 @@ onBeforeUnmount(() => {
 
       <div class="collection-switch" role="tablist" aria-label="背单词数据来源">
         <button type="button" :class="{ active: collection === 'book' }" @click="chooseCollection('book')">
-          <span>词表</span><div><strong>{{ level }} 系统词表</strong><small>与打字、默写使用同一套单词</small></div>
+          <span>词表</span><div><strong>{{ level }} 系统词表</strong></div>
         </button>
         <button type="button" :class="{ active: collection === 'saved' }" @click="chooseCollection('saved')">
-          <span>生词</span><div><strong>我的生词</strong><small>听力与阅读收藏的陌生词</small></div>
+          <span>生词</span><div><strong>我的生词</strong></div>
         </button>
       </div>
 
@@ -854,7 +889,6 @@ onBeforeUnmount(() => {
           <div>
             <h2>{{ plan ? `${level} · 第 ${currentPlanDay} 天` : `制定 ${level} 背词计划` }}</h2>
             <p v-if="plan">从 {{ plan.startDate }} 开始，共 {{ plan.totalDays }} 天，每天约 {{ dailyWordCount }} 词。</p>
-            <p v-else>设置想用多少天背完整套词表，系统会自动分配每天的单词。</p>
           </div>
           <button v-if="plan && !settingsOpen" class="plan-edit" type="button" @click="settingsOpen = true">计划设置</button>
         </div>
@@ -870,15 +904,13 @@ onBeforeUnmount(() => {
             <input v-model.number="draftDays" type="number" min="1" :max="Math.max(1, bookTotal)" required>
           </label>
           <div class="plan-result">
-            <span>系统计算</span>
             <strong>约 {{ draftDailyWordCount }} 词 / 天</strong>
-            <small>{{ bookTotal }} 个 {{ level }} 单词 ÷ {{ Math.max(1, Number(draftDays) || 1) }} 天</small>
           </div>
           <div class="plan-actions">
             <button v-if="plan" type="button" @click="settingsOpen = false; draftDays = plan.totalDays">取消</button>
             <button class="primary" type="submit">{{ plan ? '保存并重新开始' : '保存并从今天开始' }}</button>
           </div>
-          <p v-if="plan" class="plan-reset-note">重新开始后，已掌握并移除的单词会重新回到学习计划。</p>
+          <p v-if="plan" class="plan-reset-note">重新开始会恢复已移除的单词。</p>
         </form>
       </section>
 
@@ -887,7 +919,7 @@ onBeforeUnmount(() => {
           <span>今日学习</span><strong>第 {{ currentPlanDay }} 天 · {{ dayRange(currentPlanDay).count }} 词</strong>
         </button>
         <div class="review-picker">
-          <div><span>随机复习</span><small>从过去学过的天数中抽取最多三天</small></div>
+          <div><span>随机复习</span></div>
           <button
             v-for="day in reviewDays"
             :key="day"
@@ -910,18 +942,16 @@ onBeforeUnmount(() => {
 
       <section v-if="collection === 'book' && plan && !settingsOpen" class="daily-toolbar">
         <div>
-          <span>{{ studyMode === 'today' ? 'TODAY' : 'REVIEW' }}</span>
           <strong>
             {{ studyMode === 'today' ? '今日新词' : `复习第 ${activeDay} 天` }}
-            <b v-if="dailySavedWords.length">· 含 {{ dailySavedWords.length }} 个听力/阅读生词</b>
+            <b v-if="dailySavedWords.length">· 含 {{ dailySavedWords.length }} 个生词</b>
           </strong>
-          <small>点击一次查看意思，再点一次标记重点；确定记住后可直接标记“已掌握”。</small>
         </div>
         <input v-model="search" type="search" placeholder="搜索当天单词" aria-label="搜索当天单词">
       </section>
 
       <section v-if="collection === 'saved'" class="toolbar">
-        <div class="unified-note"><span>词</span><div><strong>统一生词列表</strong><small>听力与阅读收藏均显示在这里</small></div></div>
+        <div class="unified-note"><span>词</span><div><strong>我的生词</strong></div></div>
         <input v-model="search" type="search" placeholder="搜索英文或中文释义" aria-label="搜索单词">
       </section>
 
@@ -930,9 +960,7 @@ onBeforeUnmount(() => {
           <div class="story-builder-title">
             <span>文</span>
             <div>
-              <small>VOCABULARY IN CONTEXT</small>
               <h2>生词成文</h2>
-              <p>每次从当前 {{ level }} 生词库自动选取最多 6 个词，并随机采用不同主题写成一篇英文短文。</p>
             </div>
           </div>
           <div class="story-controls">
@@ -984,6 +1012,7 @@ onBeforeUnmount(() => {
             <span class="word-number">{{ String(index + 1).padStart(2, '0') }}</span>
             <div
               class="daily-word-main"
+              title="长按查看完整释义"
               @pointerdown="startLongPress(entry.item)"
               @pointerup="cancelLongPress"
               @pointerleave="cancelLongPress"
@@ -995,7 +1024,7 @@ onBeforeUnmount(() => {
                 <span v-if="wordState(entry.item) === 'marked'">重点标记</span>
               </div>
               <p v-if="isMeaningVisible(entry.item)">{{ entry.item.zh_full || entry.item.zh }}</p>
-              <small v-else>长按查看完整释义</small>
+              <small v-if="studyCue?.key === entry.key" class="word-cue">{{ studyCue.text }}</small>
             </div>
             <div class="word-row-actions">
               <button class="word-action" type="button" @click.stop="handleBookWordAction(entry.item)">
@@ -1023,7 +1052,7 @@ onBeforeUnmount(() => {
                 <span class="saved-source-tag">{{ savedSourceLabel(entry.item.source_module) }}生词</span>
               </div>
               <p v-if="revealedSavedWordIds.has(entry.item.id)">{{ entry.item.meaning }}</p>
-              <small v-else>来自{{ savedSourceLabel(entry.item.source_module) }}生词库 · 点击查看释义</small>
+              <small v-if="studyCue?.key === entry.key" class="word-cue">{{ studyCue.text }}</small>
             </div>
             <div class="word-row-actions">
               <button class="word-action" type="button" @click.stop="handleSavedStudyWordClick(entry.item)">
@@ -1045,12 +1074,11 @@ onBeforeUnmount(() => {
         class="day-complete-panel"
       >
         <div>
-          <span>DAY {{ currentPlanDay }} SUMMARY</span>
           <strong v-if="currentPlanDay < plan.totalDays">
-            {{ viewedTodayCount === dailyStudyWordCount ? '今天的单词已全部查看，可以开始下一天' : '查看全部单词意思后才能开始下一天' }}
+            {{ viewedTodayCount === dailyStudyWordCount ? '今日学习完成' : '还有单词未查看释义' }}
           </strong>
           <strong v-else>已经到达计划最后一天</strong>
-          <small>本页已查看释义 {{ viewedTodayCount }}/{{ dailyStudyWordCount }} 个单词，生词占比不超过 10%</small>
+          <small>已查看 {{ viewedTodayCount }}/{{ dailyStudyWordCount }} 词</small>
         </div>
         <button
           v-if="currentPlanDay < plan.totalDays"
@@ -1062,17 +1090,17 @@ onBeforeUnmount(() => {
       </section>
 
       <div v-if="!loading && collection === 'saved' && filteredWords.length" class="word-grid">
-        <article v-for="item in filteredWords" :key="item.id" class="word-card">
+        <article v-for="(item, index) in filteredWords" :key="item.id" class="word-card">
           <header>
             <span class="level-tag">{{ item.level.toUpperCase() }}</span>
             <small>阶段 {{ item.stage }}</small>
           </header>
           <h2>{{ item.word }}</h2>
           <p class="meaning">{{ item.meaning }}</p>
-          <div class="example">
-            <span>EXAMPLE</span>
-            <p>{{ item.example }}</p>
+          <div v-if="item.example || item.example_translation || savedCues[index]" class="example">
+            <p v-if="item.example">{{ item.example }}</p>
             <small v-if="item.example_translation">{{ item.example_translation }}</small>
+            <small v-if="savedCues[index]" class="word-cue">{{ savedCues[index] }}</small>
           </div>
           <footer>
             <button :disabled="busyId != null" @click="review(item, false)">还没记住</button>
@@ -1086,16 +1114,14 @@ onBeforeUnmount(() => {
       >
         <span>词</span>
         <h2>{{ collection === 'book' ? (plan ? (dailyStudyItems.length ? '当天没有匹配单词' : '当天单词已全部掌握') : '先设置背词计划') : '这里还没有生词' }}</h2>
-        <p>{{ collection === 'book' ? (plan ? (dailyStudyItems.length ? '可以清空搜索条件后继续学习。' : '这些单词已从本轮计划移除，可以直接开始下一天。') : '在上方填写完成天数，系统会自动安排每天的学习内容。') : '可以从听力、阅读收藏，也可以点击上方“添加生词”手动加入。' }}</p>
+        <p v-if="search">清空搜索条件后重试。</p>
       </div>
     </main>
 
     <div v-if="addWordOpen" class="definition-backdrop" @click.self="closeAddWordDialog">
       <form class="add-word-dialog" role="dialog" aria-modal="true" aria-labelledby="add-word-title" @submit.prevent="addManualWord">
         <button class="dialog-close" type="button" aria-label="关闭添加生词" @click="closeAddWordDialog">×</button>
-        <span>ADD A NEW WORD</span>
-        <h2 id="add-word-title">添加生词</h2>
-        <p>单词会加入当前 {{ level }} 生词库，并参与每日学习和随机短文。</p>
+        <h2 id="add-word-title">添加 {{ level }} 生词</h2>
         <label>
           <span>英文单词</span>
           <input v-model="manualWord" type="text" maxlength="80" autocomplete="off" placeholder="例如：sustainable" required>
@@ -1119,9 +1145,9 @@ onBeforeUnmount(() => {
     <div v-if="definitionWord" class="definition-backdrop" @click.self="definitionWord = null">
       <section class="definition-dialog" role="dialog" aria-modal="true" aria-labelledby="definition-title">
         <button class="dialog-close" type="button" aria-label="关闭" @click="definitionWord = null">×</button>
-        <span>WORD DEFINITION</span>
         <h2 id="definition-title">{{ definitionWord.en }}</h2>
         <p>{{ definitionWord.zh_full || definitionWord.zh }}</p>
+        <p v-if="definitionCue" class="word-cue">{{ definitionCue }}</p>
         <div class="dialog-meta">{{ level }} 系统词表 · List {{ definitionWord.list_no }}</div>
         <button class="pronounce-button" type="button" @click="pronounceWord(definitionWord)">播放英文发音</button>
       </section>
@@ -1130,12 +1156,11 @@ onBeforeUnmount(() => {
     <div v-if="pendingMasteryWord" class="definition-backdrop" @click.self="pendingMasteryWord = null">
       <section class="mastery-dialog" role="dialog" aria-modal="true" aria-labelledby="mastery-dialog-title">
         <button class="dialog-close" type="button" aria-label="关闭" @click="pendingMasteryWord = null">×</button>
-        <span>MASTERED WORD</span>
         <div class="mastery-check">✓</div>
         <h2 id="mastery-dialog-title">{{ pendingMasteryLabel }}</h2>
         <p>确定已经记住这个单词吗？</p>
-        <small v-if="pendingMasteryWord.kind === 'saved'">确认后它会同时从每日背词和统一生词库删除。</small>
-        <small v-else>确认后它会从本轮每日背词和历史复习中移除，只有重新开始学习计划才会再次出现。</small>
+        <small v-if="pendingMasteryWord.kind === 'saved'">确认后将从每日背词和生词库中删除。</small>
+        <small v-else>将从本轮学习和复习中移除，重新开始计划后恢复。</small>
         <div class="mastery-dialog-actions">
           <button type="button" @click="pendingMasteryWord = null">再想想</button>
           <button class="confirm" type="button" :disabled="masteryBusy" @click="confirmMastery">{{ masteryBusy ? '正在移除…' : '确认已掌握' }}</button>
@@ -1148,7 +1173,6 @@ onBeforeUnmount(() => {
         <header>
           <div>
             <h2 id="plan-day-picker-title">选择计划天数</h2>
-            <p>计划共 {{ plan?.totalDays }} 天，可选择已学过的天数进行复习</p>
           </div>
           <button type="button" aria-label="关闭计划天数选择" @click="planDayPickerOpen = false">×</button>
         </header>
@@ -1407,4 +1431,5 @@ h1 { margin: 0; color: var(--cet-ink); font-size: 30px; font-weight: 680; }
 @media (max-width: 900px) { .word-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .plan-settings { grid-template-columns: 1fr 1fr; } .plan-actions { grid-column: 1 / -1; } .day-navigation { grid-template-columns: 1fr; } }
 @media (max-width: 620px) { .library-shell { padding: 24px 14px 60px; } .library-head, .toolbar, .daily-toolbar, .day-complete-panel, .story-builder > header { align-items: stretch; flex-direction: column; } .summary { width: 100%; } .summary div { flex: 1; min-width: 0; } .collection-switch, .plan-settings { grid-template-columns: 1fr; } .plan-actions { grid-column: auto; } .plan-heading { flex-direction: column; } .review-picker { align-items: stretch; flex-wrap: wrap; } .review-picker > div { flex-basis: 100%; } .daily-toolbar input, .toolbar input { width: 100%; } .story-controls { width: 100%; } .story-add, .story-generate { flex: 1; } .daily-word-row { grid-template-columns: 32px minmax(0, 1fr); gap: 9px; } .word-row-actions { grid-column: 2; justify-self: start; flex-wrap: wrap; } .day-complete-panel > button { width: 100%; } .word-grid { grid-template-columns: 1fr; } .story-targets { grid-template-columns: 1fr; } .definition-dialog, .add-word-dialog, .mastery-dialog, .plan-day-picker-dialog { padding: 22px 16px; } .plan-day-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; } }
+.library-shell .word-cue { color: var(--cet-brand-deep); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
 </style>

@@ -44,7 +44,7 @@ watch([days, moduleId, kind, source, retry, batch, () => props.version], async (
 
 <template>
   <section class="lr-panel">
-    <div class="lr-row"><h2>学习轨迹</h2><span class="lr-note">北京时间凌晨 4 点换日 · {{ total }} 条记录</span></div>
+    <div class="lr-row"><h2>学习轨迹</h2><span class="lr-note"><template v-if="total">{{ total }} 条记录 · </template>北京时间 04:00 换日</span></div>
     <div class="lr-filters">
       <label>时间范围<select v-model.number="days"><option v-for="n in [7,30,90]" :key="n" :value="n">近 {{ n }} 天</option><option :value="0">全部时间</option></select></label>
       <label>功能模块<select v-model="moduleId"><option value="">全部模块</option><option v-for="(label,id) in modules" :key="id" :value="id">{{ label }}</option></select></label>
@@ -54,7 +54,7 @@ watch([days, moduleId, kind, source, retry, batch, () => props.version], async (
     <FactRows :rows="rows" grouped />
     <p v-if="busy" role="status">正在加载练习记录…</p>
     <p v-else-if="failed" role="alert">记录未能载入。<button @click="retry++">重试</button></p>
-    <button v-else-if="rows.length < total" class="lr-wide" @click="batch++">继续加载 · 已显示 {{ rows.length }} / {{ total }}</button>
-    <p v-else-if="!rows.length">当前筛选下暂无记录。可调整时间范围、模块或作答条件。</p>
+    <button v-else-if="rows.length < total" class="lr-wide" @click="batch++">继续加载</button>
+    <p v-else-if="!rows.length">当前筛选下暂无记录。</p>
   </section>
 </template>
